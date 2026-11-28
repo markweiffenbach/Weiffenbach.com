@@ -14,7 +14,10 @@
   });
   const pts = [];
   for (const p of data) {
-    const m = L.circleMarker([p.la, p.lo], { radius: p.t ? 6 : 4, weight: 1.5, color: css('--surface-solid') || css('--surface'), fillColor: css('--accent'), fillOpacity: p.t ? 1 : 0.7 }).addTo(map);
+    const m = L.circleMarker([p.la, p.lo], p.cur
+      ? { radius: 9, weight: 3, color: css('--ink'), fillColor: css('--accent'), fillOpacity: 1 }
+      : { radius: p.t ? 6 : 4, weight: 1.5, color: css('--surface-solid') || css('--surface'), fillColor: css('--accent'), fillOpacity: p.t ? 1 : 0.7 }).addTo(map);
+    if (p.cur) m.bindTooltip(p.n, { permanent: true, direction: 'top', offset: [0, -8] });
     const a = document.createElement('a');
     a.href = `/hafen/${p.s}/`; a.textContent = p.n;
     const box = document.createElement('div');
@@ -22,5 +25,7 @@
     m.bindPopup(box);
     pts.push([p.la, p.lo]);
   }
-  if (pts.length) map.fitBounds(pts, { padding: [24, 24], maxZoom: 4 });
+  const maxZoom = +el.dataset.maxZoom || 4;
+  if (pts.length === 1) map.setView(pts[0], Math.min(maxZoom, 6));
+  else if (pts.length) map.fitBounds(pts, { padding: [24, 24], maxZoom });
 })();

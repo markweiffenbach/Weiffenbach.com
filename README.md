@@ -12,6 +12,10 @@ Homepage mit passwortgeschütztem Dashboard „Schiffsurlaube“. Die Daten komm
     (z. B. `MSC_Seaview.jpg`, Groß-/Kleinschreibung, Leer- und Sonderzeichen egal). Sie haben Vorrang vor gemeinfreien Bildern,
     werden ohne Metadaten (GPS, Datum, Kamera) veröffentlicht, als „Foto: privat“ gekennzeichnet und erscheinen nicht bei den Reisefotos.
     Keine erkennbaren Personen zeigen.
+    Hafenseiten zeigen zusätzlich Klima (Monatsmittel 2020–2024) und Zeitzone aus Open-Meteo (einmal je Hafen abgefragt,
+    höchstens 40 neue Häfen pro Build), eine kleine Karte und Häfen in der Nähe. Texte und Kennzahlen passen sich an:
+    ohne freigegebene Tipps bzw. ohne Bewertung/Fazit wird nichts davon versprochen. „Ausgewählte Tipps“ auf der Startseite
+    sind bewusst nicht nach Datum sortiert. Vorschaubild für geteilte Links: `site/assets/img/og.jpg`; eigene 404-Seite.
     Spalte „Bild öffentlich“ im Tab „Schiffe“: `File:<Commons-Datei>` oder ein https-Link auf ein selbst geprüftes gemeinfreies Bild
     legt das öffentliche Foto fest, `kein` blendet es aus (die Spalte „Bild“ gilt nur für den privaten Bereich).
     Impressum und Datenschutzerklärung unter `/impressum/` und `/datenschutz/`; Name und Anschrift kommen aus den Secrets
