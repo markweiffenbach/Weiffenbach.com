@@ -143,3 +143,18 @@ a.card:hover { border-color: var(--line); background: var(--chip); }
 .foot { padding-top: 24px; padding-bottom: 40px; font-size: 13px; color: var(--muted); }
 .foot p + p { margin-top: 6px; }
 .foot a { color: var(--ink-2); }
+
+/* Hafenseite: Klima, Karte, Häfen in der Nähe */
+.climate { display: grid; gap: 2px; overflow-x: auto; font-variant-numeric: tabular-nums; }
+.cl-row { display: grid; grid-template-columns: minmax(118px, 1.6fr) repeat(12, minmax(38px, 1fr)); gap: 2px; min-width: 620px; }
+.cl-row > span { padding: 6px 4px; text-align: center; border-radius: 6px; background: var(--chip); font-size: 14px; }
+.cl-row > span:first-child { text-align: left; background: none; color: var(--ink-2); font-size: 13px; padding-left: 0; }
+.cl-head > span { background: none; color: var(--muted); font-size: 12px; text-transform: uppercase; letter-spacing: .06em; }
+.cl-hi { font-weight: 600; }
+.cl-note { margin-top: 10px; font-size: 12px; }
+#map.map-small { height: 320px; min-height: 260px; }
+.near { display: grid; gap: 8px; margin-bottom: 10px; }
+.near-item { display: flex; flex-direction: column; padding: 10px 14px; border-radius: 12px; background: var(--chip); text-decoration: none; }
+.near-item:hover { background: var(--glass); }
+.leaflet-tooltip { background: var(--surface-solid); color: var(--ink); border: 1px solid var(--line); font-weight: 600; }
+.leaflet-tooltip-top::before { border-top-color: var(--surface-solid); }
