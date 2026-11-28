@@ -110,9 +110,33 @@ export function stripJpegMeta(buf) {
   return null;
 }
 
+// PNG ohne Metadaten: nur Bild- und Farbblöcke behalten (keine Text-, EXIF- oder Zeitstempel-Blöcke).
+const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+const PNG_KEEP = new Set(['IHDR', 'PLTE', 'IDAT', 'IEND', 'tRNS', 'gAMA', 'cHRM', 'sRGB', 'iCCP', 'sBIT', 'bKGD', 'pHYs']);
+export function stripPngMeta(buf) {
+  if (!buf || buf.length < 8 || !buf.subarray(0, 8).equals(PNG_SIG)) return null;
+  const parts = [PNG_SIG];
+  let i = 8;
+  while (i + 12 <= buf.length) {
+    const len = buf.readUInt32BE(i), type = buf.subarray(i + 4, i + 8).toString('latin1');
+    if (i + 12 + len > buf.length) return null;
+    if (PNG_KEEP.has(type)) parts.push(buf.subarray(i, i + 12 + len));
+    i += 12 + len;
+    if (type === 'IEND') return Buffer.concat(parts);
+  }
+  return null;
+}
+// Bild ohne Metadaten als { bytes, ext } – nur JPEG und PNG, sonst null (wird dann nicht veröffentlicht)
+export function stripImageMeta(buf) {
+  const jpg = stripJpegMeta(buf);
+  if (jpg) return { bytes: jpg, ext: 'jpg' };
+  const png = stripPngMeta(buf);
+  return png ? { bytes: png, ext: 'png' } : null;
+}
+
 /**
  * Eigene Schiffsfotos aus dem Unterordner „Schiffsbilder öffentlich“ (Dateiname = Schiffsname).
- * @returns {Promise<Array<{name: string, id: string, rev: string, load: () => Promise<Buffer|null>}>>}
+ * @returns {Promise<Array<{name: string, id: string, rev: string, load: () => Promise<{bytes: Buffer, ext: string}|null>}>>}
  */
 export async function publicShipPhotos(warn) {
   const saJson = process.env.GDRIVE_SERVICE_ACCOUNT, folderId = process.env.PHOTO_FOLDER_ID;
@@ -122,7 +146,7 @@ export async function publicShipPhotos(warn) {
     const files = await listImages(token, folderId.trim(), { onlyShipFolder: true });
     return files.map((f) => ({
       name: f.name, id: f.id, rev: f.md5Checksum || f.modifiedTime,
-      load: async () => stripJpegMeta(await download(f, 1600, token)),
+      load: async () => stripImageMeta(await download(f, 1600, token)),
     }));
   } catch (e) {
     warn(`Eigene Schiffsfotos übersprungen: ${e.message}`);

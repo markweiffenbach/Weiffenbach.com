@@ -501,6 +501,8 @@ const shipsRaw = structuredClone(data.ships);
   const own = await publicShipPhotos(warn);
   const pub = await buildPublic({ data, ships: shipsRaw, outDir: OUT, cacheDir: CACHE_DIR, today: TODAY, offline: !!FROM_JSON, own });
   console.log(`ℹ Öffentlich: ${pub.ports} Häfen, ${pub.ships} Schiffe (${pub.ownPhotos} mit eigenem, ${pub.photos} mit gemeinfreiem Foto), ${pub.tips} freigegebene Tipps, ${pub.pages} Seiten.`);
+  console.log(`ℹ Klima: ${pub.climate.have} von ${pub.ports} Häfen (${pub.climate.fetched} neu abgefragt${pub.climate.limited ? ', Open-Meteo-Limit erreicht' : ''}).`);
+  if (pub.ownFailed) warn(`${pub.ownFailed} eigene Schiffsfotos konnten nicht ohne Metadaten gespeichert werden (nur JPEG und PNG) und werden nicht gezeigt.`);
   if (pub.ownUnused) warn(`${pub.ownUnused} eigene Schiffsfotos passen zu keinem Schiff vergangener Reisen (Dateiname = Schiffsname).`);
 }
 // Kennung des Schlüssels für Foto-Dateinamen und Cache (verrät nichts über das Passwort)

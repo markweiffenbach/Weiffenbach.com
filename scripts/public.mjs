@@ -116,15 +116,17 @@ async function shipPhoto(ship, cache, dir, offline, own = []) {
   if (/^(kein|keins|nein|-|–)$/i.test(manual)) return null;
   const mine = ownPhotoFor(ship, own);
   if (mine) {
-    const okey = `own|${mine.id}|${mine.rev}`, ofile = path.join(dir, `${ship.slug}-eigen.jpg`);
-    if (cache[okey]?.file) { try { await access(ofile); return cache[okey]; } catch { /* neu laden */ } }
-    const bytes = await mine.load();
-    if (bytes) {
+    const okey = `own|${mine.id}|${mine.rev}`;
+    if (cache[okey]?.file) { try { await access(path.join(dir, cache[okey].file)); return cache[okey]; } catch { /* neu laden */ } }
+    const img = await mine.load();
+    if (img) {
+      const name = `${ship.slug}-eigen.${img.ext}`;
       await mkdir(dir, { recursive: true });
-      await writeFile(ofile, bytes);
-      cache[okey] = { own: true, file: `${ship.slug}-eigen.jpg` };
+      await writeFile(path.join(dir, name), img.bytes);
+      cache[okey] = { own: true, file: name };
       return cache[okey];
     }
+    mine.failed = true;
   }
   const key = `v3|${ship.name}|${ship.src}|${manual}`;
   const file = path.join(dir, `${ship.slug}.jpg`);
@@ -462,5 +464,5 @@ export async function buildPublic({ data, ships, outDir, cacheDir, today, offlin
 
   const urls = ['/', ...[...files.keys()].filter((r) => !/^(impressum|datenschutz)\/|^404\.html$/.test(r)).map((r) => '/' + r.replace(/index\.html$/, ''))];
   await writeFile(path.join(outDir, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${SITE}${u}</loc></url>`).join('\n')}\n</urlset>\n`);
-  return { ports: portList.length, ships: shipList.length, photos, ownPhotos, ownUnused, tips, pages: files.size };
+  return { ports: portList.length, ships: shipList.length, photos, ownPhotos, ownUnused, ownFailed: own.filter((o) => o.failed).length, tips, pages: files.size, climate };
 }
