@@ -8,6 +8,7 @@ import { readFile, writeFile, mkdir, access, copyFile } from 'node:fs/promises';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { addClimate, timeZoneText, distanceKm } from './climate.mjs';
+import { addSights, positionLinks } from './opendata.mjs';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -18,6 +19,7 @@ const slug = (s) => s.toLowerCase().replace(/ß/g, 'ss').normalize('NFD').replac
 const flag = (a2) => (/^[A-Z]{2}$/.test(a2 || '') ? String.fromCodePoint(...[...a2].map((c) => 0x1f1a5 + c.charCodeAt(0))) : '');
 const fmt = new Intl.NumberFormat('de-DE');
 const fmt1 = new Intl.NumberFormat('de-DE', { maximumFractionDigits: 0 });
+const fmt1d = new Intl.NumberFormat('de-DE', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 const ORDER = ['Europa', 'Asien', 'Nordamerika', 'Südamerika', 'Afrika', 'Ozeanien', 'Antarktis', 'Sonstige'];
 
 // ---------- Schiffsfotos aus Wikimedia Commons ----------
@@ -189,7 +191,7 @@ ${body}
 </main>
 <footer class="foot wrap">
   <p>Persönliche Erfahrungen von Kreuzfahrten, ohne Gewähr. Preise, Öffnungszeiten und Wege ändern sich – vor Ort prüfen.</p>
-  <p>Länder: Natural Earth (gemeinfrei) · Klima und Zeitzonen: <a href="https://open-meteo.com/" rel="noopener" target="_blank">Open-Meteo</a> (CC BY 4.0) · Schiffsfotos: eigene Aufnahmen oder gemeinfreie Bilder (Wikimedia Commons, Openverse), Nachweis am Bild</p>
+  <p>Länder: Natural Earth (gemeinfrei) · Klima und Zeitzonen: <a href="https://open-meteo.com/" rel="noopener" target="_blank">Open-Meteo</a> (CC BY 4.0) · Sehenswertes: © <a href="https://www.openstreetmap.org/copyright" rel="noopener" target="_blank">OpenStreetMap-Mitwirkende</a> · IMO-Nummern: Wikidata (CC0) · Schiffsfotos: eigene Aufnahmen oder gemeinfreie Bilder (Wikimedia Commons, Openverse), Nachweis am Bild</p>
   <p><a href="/impressum/">Impressum</a> · <a href="/datenschutz/">Datenschutz</a></p>
 </footer>
 </body>
@@ -250,6 +252,7 @@ export async function buildPublic({ data, ships, outDir, cacheDir, today, offlin
   const portList = [...ports.values()].sort((a, b) => a.name.localeCompare(b.name, 'de'));
   const countries = new Set(portList.map((p) => p.country));
   const climate = await addClimate(portList, cacheDir, { offline });
+  const sights = await addSights(portList, cacheDir, { offline });
   // Häfen in der Nähe (Luftlinie, höchstens 6 innerhalb von 600 km)
   for (const p of portList) {
     p.near = portList.filter((q) => q !== p && q.lat != null && p.lat != null).map((q) => ({ q, km: distanceKm(p, q) }))
@@ -281,6 +284,13 @@ export async function buildPublic({ data, ships, outDir, cacheDir, today, offlin
       </div>
       <p class="muted cl-note">Monatsmittel ${climate.years}, Regentage mit mindestens 1 mm Niederschlag. Daten: Open-Meteo (ERA5), CC BY 4.0.</p></section>`;
   const km = (x) => (x < 10 ? '< 10 km' : `≈ ${fmt.format(Math.round(x / 10) * 10)} km`);
+  // Gehzeit grob aus der Luftlinie (Umwegfaktor 1,3, 4,5 km/h)
+  const walk = (m) => { const min = Math.max(5, Math.round((m * 1.3) / 75 / 5) * 5); return min > 60 ? '' : ` · ≈ ${min} Min. zu Fuß`; };
+  const dist = (m) => (m < 1000 ? `${Math.round(m / 50) * 50} m` : `${fmt1d.format(m / 1000)} km`);
+  const sightsHtml = (list) => `<section class="card"><h2>Sehenswertes in der Nähe</h2>
+      <div class="sights">${list.map((x) => `<a class="sight" href="${esc(x.w || x.o)}" rel="noopener" target="_blank">
+        <span class="pc-name">${esc(x.n)} ↗</span><span class="pc-country">${esc(x.k)} · ${dist(x.m)}${walk(x.m)}</span></a>`).join('')}</div>
+      <p class="muted cl-note">Bis 3 km Luftlinie vom Hafen-Standort; Gehzeiten grob geschätzt, der Anleger kann weiter draußen liegen. Daten: © <a href="https://www.openstreetmap.org/copyright" rel="noopener" target="_blank">OpenStreetMap-Mitwirkende</a> (ODbL).</p></section>`;
   for (const p of portList) {
     const info = countryInfo[p.a2] || {};
     const [tzZone = '', tzDiff = ''] = timeZoneText(p.climate?.tz).split(' · ');
@@ -295,7 +305,7 @@ export async function buildPublic({ data, ships, outDir, cacheDir, today, offlin
       desc: `${p.name} (${p.country}) als Kreuzfahrthafen: ${p.entries.length ? p.entries.map((e) => e.title).filter(Boolean).slice(0, 3).join(', ') : 'Infos für den Landgang'}.`,
       body: `<nav class="crumbs"><a href="/haefen/">Häfen</a> › ${esc(p.name)}</nav>
       <section class="hero"><p class="kicker">${countryLine(p)}</p><h1>${esc(p.name)}</h1>
-        <p class="lead">${p.entries.length ? `${p.entries.length} ${p.entries.length === 1 ? 'Tipp' : 'Tipps'} für den Landgang` : `Infos für den Landgang${p.climate ? ': Land, Klima, Zeitzone und Häfen in der Nähe.' : ' und Häfen in der Nähe.'}`}</p></section>
+        <p class="lead">${p.entries.length ? `${p.entries.length} ${p.entries.length === 1 ? 'Tipp' : 'Tipps'} für den Landgang` : `Infos für den Landgang: ${[p.sights?.length && 'Sehenswertes', 'Land', p.climate && 'Klima, Zeitzone'].filter(Boolean).join(', ')} und Häfen in der Nähe.`}</p></section>
       <div class="grid-2">
         <section class="card"><h2>Auf einen Blick</h2><dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></section>
         <section class="card"><h2>Nachschlagen</h2><p class="links">
@@ -304,6 +314,7 @@ export async function buildPublic({ data, ships, outDir, cacheDir, today, offlin
           <a href="https://www.openstreetmap.org/#map=13/${p.lat}/${p.lng}" rel="noopener" target="_blank">Karte ↗</a></p></section>
       </div>
       ${p.entries.length ? `<section class="card"><h2>Tipps</h2><div class="entries">${p.entries.map(entryHtml).join('')}</div></section>` : ''}
+      ${p.sights?.length ? sightsHtml(p.sights) : ''}
       ${p.climate ? climateHtml(p.climate) : ''}
       <div class="grid-2">
         <section class="card"><h2>Lage</h2><div id="map" class="map-small" data-max-zoom="7" role="region" aria-label="Karte: ${esc(p.name)} und Häfen in der Nähe"></div></section>
@@ -320,7 +331,8 @@ export async function buildPublic({ data, ships, outDir, cacheDir, today, offlin
 
   for (const s of shipList) {
     const facts = [['Reederei', s.line], ['In Dienst seit', s.built], ['Vermessung', s.gt && `${fmt.format(s.gt)} BRZ`], ['Länge', s.length && `${fmt.format(s.length)} m`],
-      ['Passagiere', s.pax && fmt.format(s.pax)], ['Klasse', s.cls], ['Werft', s.yard], ['Früher', s.note]].filter(([, v]) => v);
+      ['Passagiere', s.pax && fmt.format(s.pax)], ['Klasse', s.cls], ['Werft', s.yard], ['IMO-Nummer', s.imo], ['Früher', s.note]].filter(([, v]) => v);
+    const pos = positionLinks(s.imo);
     files.set(`schiff/${s.slug}/index.html`, page({
       title: `${s.name} – Erfahrungen | Häfen & Schiffe`, canonical: `/schiff/${s.slug}/`,
       desc: `${s.name}${s.line ? ` (${s.line})` : ''}: ${s.rating || s.verdict ? 'Steckbrief und Fazit nach einer Reise an Bord' : 'Steckbrief mit Baujahr, Größe und Werft'}.`,
@@ -332,7 +344,9 @@ export async function buildPublic({ data, ships, outDir, cacheDir, today, offlin
       <div class="${s.rating || s.verdict ? 'grid-2' : ''}">
         ${s.rating || s.verdict ? `<section class="card"><h2>Fazit</h2><p class="verdict">${stars(s.rating)}</p>${s.verdict ? `<p>${esc(s.verdict)}</p>` : ''}</section>` : ''}
         <section class="card"><h2>Steckbrief</h2><dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
-          ${s.sisters && s.sisters !== '–' ? `<p class="muted">Schwesterschiffe: ${esc(s.sisters)}</p>` : ''}</section>
+          ${s.sisters && s.sisters !== '–' ? `<p class="muted">Schwesterschiffe: ${esc(s.sisters)}</p>` : ''}
+          ${pos.length ? `<h2 class="sub">Wo ist das Schiff gerade?</h2><p class="links">${pos.map(([l, u]) => `<a href="${u}" rel="noopener nofollow" target="_blank">${l} ↗</a>`).join('')}</p>
+          <p class="muted cl-note">Aktuelle Position nach AIS-Daten bei externen Anbietern; dort gelten deren Datenschutzbestimmungen.</p>` : ''}</section>
       </div>`,
     }));
   }
@@ -404,7 +418,7 @@ export async function buildPublic({ data, ships, outDir, cacheDir, today, offlin
       <p>Die Tipps beruhen auf eigenen Erfahrungen und wurden sorgfältig erstellt; für Richtigkeit, Vollständigkeit und Aktualität wird keine Gewähr übernommen. Preise, Öffnungszeiten und Wege können sich geändert haben.</p>
       <p>Für Inhalte verlinkter fremder Websites sind ausschließlich deren Betreiber verantwortlich. Zum Zeitpunkt der Verlinkung waren keine Rechtsverstöße erkennbar; bei Bekanntwerden werden entsprechende Links entfernt.</p></section>
     <section class="card prose"><h2>Bildnachweise</h2>
-      <p>Schiffsfotos sind entweder eigene Aufnahmen (alle Rechte vorbehalten) oder gemeinfrei (Public Domain oder CC0) aus Wikimedia Commons bzw. über Openverse (z. B. Flickr); der Nachweis steht unter jedem Bild. Ländergrenzen: Natural Earth (gemeinfrei). Klima und Zeitzonen der Häfen: Open-Meteo (ERA5-Reanalyse, Copernicus/ECMWF), Lizenz CC BY 4.0; die Daten werden beim Erstellen der Website abgerufen, nicht beim Besuch.</p></section>` }));
+      <p>Schiffsfotos sind entweder eigene Aufnahmen (alle Rechte vorbehalten) oder gemeinfrei (Public Domain oder CC0) aus Wikimedia Commons bzw. über Openverse (z. B. Flickr); der Nachweis steht unter jedem Bild. Ländergrenzen: Natural Earth (gemeinfrei). Klima und Zeitzonen der Häfen: Open-Meteo (ERA5-Reanalyse, Copernicus/ECMWF), Lizenz CC BY 4.0; Sehenswertes rund um die Häfen: © OpenStreetMap-Mitwirkende, Datenbanklizenz ODbL. IMO-Nummern der Schiffe: Wikidata (CC0). Alle diese Daten werden beim Erstellen der Website abgerufen, nicht beim Besuch.</p></section>` }));
   files.set('datenschutz/index.html', page({ title: 'Datenschutzerklärung | Häfen & Schiffe', canonical: '/datenschutz/', desc: 'Informationen zum Datenschutz.', head: '<meta name="robots" content="noindex">',
     body: `<section class="hero"><p class="kicker">Rechtliches</p><h1>Datenschutzerklärung</h1><p class="lead">Stand: ${esc(stand)}</p></section>
     <section class="card prose"><h2>Verantwortlicher</h2>${contact}</section>
@@ -415,7 +429,7 @@ export async function buildPublic({ data, ships, outDir, cacheDir, today, offlin
     <section class="card prose"><h2>Geschützter Bereich</h2>
       <p>Der Bereich nach der Anmeldung ist nur für Familie und Freunde gedacht. Seine Inhalte liegen verschlüsselt auf dem Server und werden erst im Browser mit dem Passwort entschlüsselt; das Passwort wird dabei nicht übertragen. Wer „angemeldet bleiben“ wählt, speichert einen daraus abgeleiteten Schlüssel nur im eigenen Browser. Zusätzlich speichert der Browser Anzeige-Einstellungen und – für die Nutzung ohne Internet – eine Kopie der Seiten. Diese Speicherung ist für die gewünschte Funktion unbedingt erforderlich (§ 25 Abs. 2 Nr. 2 TDDDG) und lässt sich jederzeit über die Browsereinstellungen löschen.</p></section>
     <section class="card prose"><h2>Externe Links</h2>
-      <p>Links zu anderen Websites (z. B. Wikivoyage, Wikipedia, OpenStreetMap) werden erst beim Anklicken aufgerufen; dann gelten die Datenschutzbestimmungen des jeweiligen Anbieters.</p></section>
+      <p>Links zu anderen Websites (z. B. Wikivoyage, Wikipedia, OpenStreetMap, VesselFinder, MarineTraffic) werden erst beim Anklicken aufgerufen; dann gelten die Datenschutzbestimmungen des jeweiligen Anbieters.</p></section>
     <section class="card prose"><h2>Ihre Rechte</h2>
       <p>Sie haben das Recht auf Auskunft, Berichtigung, Löschung und Einschränkung der Verarbeitung sowie auf Widerspruch (Art. 15–18, 21 DSGVO). Wenden Sie sich dazu an den oben genannten Verantwortlichen. Außerdem können Sie sich bei einer Datenschutz-Aufsichtsbehörde beschweren (Art. 77 DSGVO).</p></section>` }));
   if (!impComplete) console.log('⚠ Impressum unvollständig: Secrets IMPRESSUM_NAME und IMPRESSUM_ANSCHRIFT fehlen.');
@@ -464,5 +478,5 @@ export async function buildPublic({ data, ships, outDir, cacheDir, today, offlin
 
   const urls = ['/', ...[...files.keys()].filter((r) => !/^(impressum|datenschutz)\/|^404\.html$/.test(r)).map((r) => '/' + r.replace(/index\.html$/, ''))];
   await writeFile(path.join(outDir, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${SITE}${u}</loc></url>`).join('\n')}\n</urlset>\n`);
-  return { ports: portList.length, ships: shipList.length, photos, ownPhotos, ownUnused, ownFailed: own.filter((o) => o.failed).length, tips, pages: files.size, climate };
+  return { sights, ports: portList.length, ships: shipList.length, photos, ownPhotos, ownUnused, ownFailed: own.filter((o) => o.failed).length, tips, pages: files.size, climate };
 }

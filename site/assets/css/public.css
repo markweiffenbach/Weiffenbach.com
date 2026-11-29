@@ -158,3 +158,6 @@ a.card:hover { border-color: var(--line); background: var(--chip); }
 .near-item:hover { background: var(--glass); }
 .leaflet-tooltip { background: var(--surface-solid); color: var(--ink); border: 1px solid var(--line); font-weight: 600; }
 .leaflet-tooltip-top::before { border-top-color: var(--surface-solid); }
+.sights { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
+.sight { display: flex; flex-direction: column; padding: 10px 14px; border-radius: 12px; background: var(--chip); text-decoration: none; }
+.sight:hover { background: var(--glass); }
