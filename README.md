@@ -16,7 +16,8 @@ Homepage mit passwortgeschütztem Dashboard „Schiffsurlaube“. Die Daten komm
     höchstens 40 neue Häfen pro Build), eine kleine Karte und Häfen in der Nähe. Texte und Kennzahlen passen sich an:
     ohne freigegebene Tipps bzw. ohne Bewertung/Fazit wird nichts davon versprochen. „Ausgewählte Tipps“ auf der Startseite
     sind bewusst nicht nach Datum sortiert. Vorschaubild für geteilte Links: `site/assets/img/og.jpg`; eigene 404-Seite.
-    Sehenswertes in der Nähe (bis 3 km) kommt aus OpenStreetMap (Overpass, höchstens 40 Häfen pro Build, alle 180 Tage neu).
+    Sehenswertes in der Nähe (bis 3 km, die bekanntesten nach Zahl der Wikipedia-Sprachversionen) kommt aus Wikidata
+    (Abfragedienst, CC0; höchstens 60 Häfen pro Build, alle 180 Tage neu).
     Schiffsseiten verlinken die aktuelle Position (VesselFinder, MarineTraffic) über die IMO-Nummer: optionale Spalte „IMO“
     im Tab „Schiffe“, sonst automatisch aus Wikidata.
     Spalte „Bild öffentlich“ im Tab „Schiffe“: `File:<Commons-Datei>` oder ein https-Link auf ein selbst geprüftes gemeinfreies Bild

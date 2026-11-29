@@ -191,7 +191,7 @@ ${body}
 </main>
 <footer class="foot wrap">
   <p>Persönliche Erfahrungen von Kreuzfahrten, ohne Gewähr. Preise, Öffnungszeiten und Wege ändern sich – vor Ort prüfen.</p>
-  <p>Länder: Natural Earth (gemeinfrei) · Klima und Zeitzonen: <a href="https://open-meteo.com/" rel="noopener" target="_blank">Open-Meteo</a> (CC BY 4.0) · Sehenswertes: © <a href="https://www.openstreetmap.org/copyright" rel="noopener" target="_blank">OpenStreetMap-Mitwirkende</a> · IMO-Nummern: Wikidata (CC0) · Schiffsfotos: eigene Aufnahmen oder gemeinfreie Bilder (Wikimedia Commons, Openverse), Nachweis am Bild</p>
+  <p>Länder: Natural Earth (gemeinfrei) · Klima und Zeitzonen: <a href="https://open-meteo.com/" rel="noopener" target="_blank">Open-Meteo</a> (CC BY 4.0) · Sehenswertes und IMO-Nummern: Wikidata (CC0) · Schiffsfotos: eigene Aufnahmen oder gemeinfreie Bilder (Wikimedia Commons, Openverse), Nachweis am Bild</p>
   <p><a href="/impressum/">Impressum</a> · <a href="/datenschutz/">Datenschutz</a></p>
 </footer>
 </body>
@@ -290,7 +290,7 @@ export async function buildPublic({ data, ships, outDir, cacheDir, today, offlin
   const sightsHtml = (list) => `<section class="card"><h2>Sehenswertes in der Nähe</h2>
       <div class="sights">${list.map((x) => `<a class="sight" href="${esc(x.w || x.o)}" rel="noopener" target="_blank">
         <span class="pc-name">${esc(x.n)} ↗</span><span class="pc-country">${esc(x.k)} · ${dist(x.m)}${walk(x.m)}</span></a>`).join('')}</div>
-      <p class="muted cl-note">Bis 3 km Luftlinie vom Hafen-Standort; Gehzeiten grob geschätzt, der Anleger kann weiter draußen liegen. Daten: © <a href="https://www.openstreetmap.org/copyright" rel="noopener" target="_blank">OpenStreetMap-Mitwirkende</a> (ODbL).</p></section>`;
+      <p class="muted cl-note">Die bekanntesten Orte bis 3 km Luftlinie vom Hafen-Standort; Gehzeiten grob geschätzt, der Anleger kann weiter draußen liegen. Daten: Wikidata (CC0).</p></section>`;
   for (const p of portList) {
     const info = countryInfo[p.a2] || {};
     const [tzZone = '', tzDiff = ''] = timeZoneText(p.climate?.tz).split(' · ');
@@ -418,7 +418,7 @@ export async function buildPublic({ data, ships, outDir, cacheDir, today, offlin
       <p>Die Tipps beruhen auf eigenen Erfahrungen und wurden sorgfältig erstellt; für Richtigkeit, Vollständigkeit und Aktualität wird keine Gewähr übernommen. Preise, Öffnungszeiten und Wege können sich geändert haben.</p>
       <p>Für Inhalte verlinkter fremder Websites sind ausschließlich deren Betreiber verantwortlich. Zum Zeitpunkt der Verlinkung waren keine Rechtsverstöße erkennbar; bei Bekanntwerden werden entsprechende Links entfernt.</p></section>
     <section class="card prose"><h2>Bildnachweise</h2>
-      <p>Schiffsfotos sind entweder eigene Aufnahmen (alle Rechte vorbehalten) oder gemeinfrei (Public Domain oder CC0) aus Wikimedia Commons bzw. über Openverse (z. B. Flickr); der Nachweis steht unter jedem Bild. Ländergrenzen: Natural Earth (gemeinfrei). Klima und Zeitzonen der Häfen: Open-Meteo (ERA5-Reanalyse, Copernicus/ECMWF), Lizenz CC BY 4.0; Sehenswertes rund um die Häfen: © OpenStreetMap-Mitwirkende, Datenbanklizenz ODbL. IMO-Nummern der Schiffe: Wikidata (CC0). Alle diese Daten werden beim Erstellen der Website abgerufen, nicht beim Besuch.</p></section>` }));
+      <p>Schiffsfotos sind entweder eigene Aufnahmen (alle Rechte vorbehalten) oder gemeinfrei (Public Domain oder CC0) aus Wikimedia Commons bzw. über Openverse (z. B. Flickr); der Nachweis steht unter jedem Bild. Ländergrenzen: Natural Earth (gemeinfrei). Klima und Zeitzonen der Häfen: Open-Meteo (ERA5-Reanalyse, Copernicus/ECMWF), Lizenz CC BY 4.0; Sehenswertes rund um die Häfen und IMO-Nummern der Schiffe: Wikidata (CC0). Alle diese Daten werden beim Erstellen der Website abgerufen, nicht beim Besuch.</p></section>` }));
   files.set('datenschutz/index.html', page({ title: 'Datenschutzerklärung | Häfen & Schiffe', canonical: '/datenschutz/', desc: 'Informationen zum Datenschutz.', head: '<meta name="robots" content="noindex">',
     body: `<section class="hero"><p class="kicker">Rechtliches</p><h1>Datenschutzerklärung</h1><p class="lead">Stand: ${esc(stand)}</p></section>
     <section class="card prose"><h2>Verantwortlicher</h2>${contact}</section>
