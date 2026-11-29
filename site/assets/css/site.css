@@ -699,3 +699,45 @@ body { background: var(--page); }
 
 /* Freunde-Ansicht: Hinweis im Kopf */
 :root[data-role="friends"] .brand-sub::after { content: " · Freunde"; }
+
+/* ---------- Bewegung auf der öffentlichen Startseite (dezent; aus bei „Bewegung reduzieren“) ---------- */
+/* Lichtschimmer auf dem Wasser: ein heller Fleck wandert sehr langsam über den Hintergrund */
+.gate-bg::after {
+  content: ""; position: absolute; inset: -20%; pointer-events: none;
+  background: radial-gradient(40% 30% at 30% 20%, rgba(127, 178, 236, .18), transparent 70%);
+  animation: wb-shimmer 38s ease-in-out infinite alternate;
+}
+@keyframes wb-shimmer { from { transform: translate3d(-6%, -2%, 0); } to { transform: translate3d(14%, 6%, 0); } }
+
+/* Horizont mit Wellen und Schiff unter der Überschrift */
+.pub-horizon { position: relative; height: 74px; margin-top: 18px; overflow: hidden; pointer-events: none;
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); mask-image: linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent); }
+.pub-wave { position: absolute; left: 0; bottom: 0; width: 200%; height: 22px; background: var(--accent);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 20' preserveAspectRatio='none'%3E%3Cpath d='M0 10 Q25 0 50 10 T100 10 T150 10 T200 10 V20 H0Z'/%3E%3C/svg%3E") 0 0 / 25% 100% repeat-x;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 20' preserveAspectRatio='none'%3E%3Cpath d='M0 10 Q25 0 50 10 T100 10 T150 10 T200 10 V20 H0Z'/%3E%3C/svg%3E") 0 0 / 25% 100% repeat-x;
+  animation: wb-wave 18s linear infinite; will-change: transform; }
+.pub-wave.w1 { opacity: .16; bottom: 14px; animation-duration: 26s; }
+.pub-wave.w2 { opacity: .24; bottom: 7px; height: 20px; animation-duration: 19s; animation-direction: reverse; }
+.pub-wave.w3 { opacity: .36; bottom: 0; height: 18px; animation-duration: 13s; }
+@keyframes wb-wave { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-50%, 0, 0); } }
+.pub-liner { position: absolute; left: 0; bottom: 18px; width: 120px; height: 40px; color: var(--ink); opacity: .55;
+  animation: wb-sail 75s linear -27s infinite; will-change: transform; }
+.pub-liner svg { width: 100%; height: 100%; display: block; animation: wb-bob 4.5s ease-in-out infinite; }
+@keyframes wb-sail { from { transform: translate3d(-140px, 0, 0); } to { transform: translate3d(calc(min(100vw, 1180px) + 20px), 0, 0); } }
+@keyframes wb-bob { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(2px) rotate(-.6deg); } }
+
+/* Häfen auf der Weltkarte erscheinen nacheinander (von West nach Ost) */
+.pm-wait { opacity: 0; }
+.pm-pop { animation: wb-pop .9s ease-out both; }
+@keyframes wb-pop { 0% { opacity: 0; stroke-width: 16px; stroke-opacity: .5; } 55% { opacity: 1; } 100% { opacity: 1; stroke-width: 1.5px; stroke-opacity: 1; } }
+
+/* Karten gleiten beim Scrollen herein (nur wenn das Skript läuft, sonst sofort sichtbar) */
+.pub-anim .reveal { opacity: 0; transform: translateY(18px); transition: opacity .7s ease, transform .7s cubic-bezier(.2, .7, .2, 1); }
+.pub-anim .reveal.in { opacity: 1; transform: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .gate-bg::after, .pub-wave, .pub-liner, .pub-liner svg, .pm-pop { animation: none !important; }
+  .pm-wait { opacity: 1; }
+  .pub-liner { display: none; }
+  .pub-anim .reveal { opacity: 1; transform: none; transition: none; }
+}

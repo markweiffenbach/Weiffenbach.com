@@ -458,7 +458,11 @@ export async function buildPublic({ data, ships, outDir, cacheDir, today, offlin
     const kpi = (n, label, href) => `<${href ? `a href="${href}"` : 'div'} class="pub-kpi"><b>${fmt.format(n)}</b><span>${label}</span></${href ? 'a' : 'div'}>`;
     const dash = `
     <section class="pub-hero"><p class="pub-kicker">Landgang auf eigene Faust</p><h1 id="pub-h1">Häfen &amp; Schiffe</h1>
-      <p class="pub-lead">${lead}</p></section>
+      <p class="pub-lead">${lead}</p>
+      <div class="pub-horizon" aria-hidden="true">
+        <span class="pub-liner"><svg viewBox="0 0 120 40" fill="currentColor"><path d="M4 27h112l-9 11H14z"/><path d="M20 27v-6h76v6zM28 21v-5h58v5zM36 16v-4h40v4z" opacity=".85"/><path d="M78 12V5h8l1 7z"/><path d="M8 27h6v-3H8z" opacity=".7"/></svg></span>
+        <span class="pub-wave w1"></span><span class="pub-wave w2"></span><span class="pub-wave w3"></span>
+      </div></section>
     <div class="pub-kpis">${kpi(portList.length, 'Häfen', '/haefen/')}${kpi(countries.size, 'Länder')}${kpi(byK.size, 'Kontinente')}${kpi(shipList.length, 'Schiffe', '/schiffe/')}${kpi(byLine.size, 'Reedereien', '/schiffe/')}${tips ? kpi(tips, 'Tipps', '/haefen/') : ''}</div>
     <div class="pub-grid">
       <section class="pub-card pub-wide"><div class="pub-head"><h2>Weltkarte</h2><a href="/haefen/">Alle Häfen ›</a></div><div id="pub-map" role="region" aria-label="Karte der Häfen"></div></section>
