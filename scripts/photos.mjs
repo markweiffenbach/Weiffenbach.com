@@ -29,13 +29,17 @@ async function driveToken(sa) {
   return (await res.json()).access_token;
 }
 
-// Unterordner für eigene Schiffsfotos der öffentlichen Seiten – gehört nicht zu den privaten Reisefotos
-export const isShipFolder = (name) => (name || '').normalize('NFC').trim().toLowerCase() === 'schiffsbilder öffentlich';
+// Unterordner für eigene Fotos der öffentlichen Seiten – gehören nicht zu den privaten Reisefotos
+export const PUBLIC_FOLDERS = { ships: 'schiffsbilder öffentlich', ports: 'hafenbilder öffentlich' };
+const folderKey = (name) => (name || '').normalize('NFC').trim().toLowerCase();
+const isPublicFolder = (name) => Object.values(PUBLIC_FOLDERS).includes(folderKey(name));
+export const isShipFolder = (name) => folderKey(name) === PUBLIC_FOLDERS.ships;
 
-async function listImages(token, folderId, { skipShipFolder = true, onlyShipFolder = false } = {}) {
+// only: Name eines öffentlichen Unterordners → nur dessen Bilder; sonst alle Bilder ohne die öffentlichen Unterordner
+async function listImages(token, folderId, { only = '' } = {}) {
   const out = [];
   const queue = [folderId];
-  const inShip = new Set(); // Ordner-IDs innerhalb von „Schiffsbilder öffentlich“
+  const inShip = new Set(); // Ordner-IDs innerhalb des gesuchten öffentlichen Unterordners
   while (queue.length) {
     const parent = queue.shift();
     let pageToken = '';
@@ -52,11 +56,10 @@ async function listImages(token, folderId, { skipShipFolder = true, onlyShipFold
       const page = await res.json();
       for (const f of page.files) {
         if (f.mimeType === 'application/vnd.google-apps.folder') {
-          const ship = isShipFolder(f.name);
-          if (ship && skipShipFolder && !onlyShipFolder) continue;
-          if (ship || inShip.has(parent)) inShip.add(f.id);
+          if (!only && isPublicFolder(f.name)) continue;
+          if ((only && folderKey(f.name) === only) || inShip.has(parent)) inShip.add(f.id);
           queue.push(f.id);
-        } else if (IMAGE_TYPES.test(f.mimeType) && (!onlyShipFolder || inShip.has(parent))) out.push(f);
+        } else if (IMAGE_TYPES.test(f.mimeType) && (!only || inShip.has(parent))) out.push(f);
       }
       pageToken = page.nextPageToken || '';
     } while (pageToken);
@@ -138,18 +141,20 @@ export function stripImageMeta(buf) {
  * Eigene Schiffsfotos aus dem Unterordner „Schiffsbilder öffentlich“ (Dateiname = Schiffsname).
  * @returns {Promise<Array<{name: string, id: string, rev: string, load: () => Promise<{bytes: Buffer, ext: string}|null>}>>}
  */
-export async function publicShipPhotos(warn) {
+export const publicShipPhotos = (warn) => publicFolderPhotos(PUBLIC_FOLDERS.ships, warn);
+export const publicPortPhotos = (warn) => publicFolderPhotos(PUBLIC_FOLDERS.ports, warn);
+export async function publicFolderPhotos(folder, warn) {
   const saJson = process.env.GDRIVE_SERVICE_ACCOUNT, folderId = process.env.PHOTO_FOLDER_ID;
   if (!saJson || !folderId) return [];
   try {
     const token = await driveToken(JSON.parse(saJson));
-    const files = await listImages(token, folderId.trim(), { onlyShipFolder: true });
+    const files = await listImages(token, folderId.trim(), { only: folder });
     return files.map((f) => ({
       name: f.name, id: f.id, rev: f.md5Checksum || f.modifiedTime,
       load: async () => stripImageMeta(await download(f, 1600, token)),
     }));
   } catch (e) {
-    warn(`Eigene Schiffsfotos übersprungen: ${e.message}`);
+    warn(`Eigene Fotos („${folder}“) übersprungen: ${e.message}`);
     return [];
   }
 }

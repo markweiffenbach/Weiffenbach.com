@@ -58,9 +58,9 @@
       : { radius: p.t ? 6 : 4, weight: 1.5, color: css('--surface-solid') || css('--surface'), fillColor: css('--accent'), fillOpacity: p.t ? 1 : 0.7 }).addTo(map);
     if (p.cur) m.bindTooltip(p.n, { permanent: true, direction: 'top', offset: [0, -8] });
     const a = document.createElement('a');
-    a.href = `/hafen/${p.s}/`; a.textContent = p.n;
+    a.href = `${el.dataset.base || '/hafen/'}${p.s}/`; a.textContent = p.n;
     const box = document.createElement('div');
-    box.append(a, document.createElement('br'), Object.assign(document.createElement('small'), { textContent: p.c + (p.t ? ` · ${p.t} ${p.t === 1 ? 'Tipp' : 'Tipps'}` : '') }));
+    box.append(a, document.createElement('br'), Object.assign(document.createElement('small'), { textContent: p.c + (p.t ? ` · ${p.t} ${p.t === 1 ? (el.dataset.tip || 'Tipp') : (el.dataset.tips || 'Tipps')}` : '') }));
     m.bindPopup(box);
     pts.push([p.la, p.lo]);
     const path = stagger && m.getElement();

@@ -25,6 +25,12 @@ Homepage mit passwortgeschütztem Dashboard „Schiffsurlaube“. Die Daten komm
     besuchte Länder auf den Weltkarten eingefärbt. Die Website lässt sich als App installieren (`site/manifest.webmanifest`).
     Privat: Wettervorhersage (Open-Meteo) für Hafentage der nächsten 16 Tage, Packliste je geplanter Reise
     (Vorlage und Häkchen nur im Browser gespeichert), Jahresrückblick auf der Übersicht.
+    Eigene Hafenfotos: Drive-Unterordner „Hafenbilder öffentlich“, Dateiname = Hafenname (Klammerzusatz optional),
+    wie bei den Schiffsfotos ohne Metadaten. Hafenseiten haben eine Druckansicht („Landgang-Spickzettel“). Suche unter `/suche/`,
+    strukturierte Daten (schema.org) für Häfen, Länder und Brotkrümel. Englische Fassung unter `/en/` (Start, Häfen, Länder, Schiffe;
+    deutsche Ortsnamen werden übersetzt, Tipps/Fazit bleiben deutsch), mit hreflang-Verweisen.
+    Privat: Bord-Modus mit „Alle an Bord“-Countdown (Abfahrt minus 30 Min., Ortszeit aus dem Wetter), Kalender-Export (.ics)
+    geplanter Reisen, alle eigenen Fotos je Hafen im Archiv.
     Spalte „Bild öffentlich“ im Tab „Schiffe“: `File:<Commons-Datei>` oder ein https-Link auf ein selbst geprüftes gemeinfreies Bild
     legt das öffentliche Foto fest, `kein` blendet es aus (die Spalte „Bild“ gilt nur für den privaten Bereich).
     Impressum und Datenschutzerklärung unter `/impressum/` und `/datenschutz/`; Name und Anschrift kommen aus den Secrets

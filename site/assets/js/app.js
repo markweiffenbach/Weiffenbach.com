@@ -6,6 +6,7 @@ import { initArchive, showArchive, filterArchive } from './archive.js';
 import { initShips, showShips } from './ships.js';
 import { seasOf } from './seas.js';
 import { renderReview } from './review.js';
+import { openBoard } from './board.js';
 import { utc, entryHtml, fmtDay, stopDetails, kindIcon, flagEmoji } from './diary.js';
 
 const $ = (s) => document.querySelector(s);
@@ -564,11 +565,14 @@ function renderToday() {
   const el = $('#today');
   const days = [[TODAY, 'Heute'], [addDay(TODAY, 1), 'Morgen']].map(([d, label]) => [dayPlan(d), label]).filter(([p]) => p);
   if (!days.length) { el.hidden = true; return; }
-  el.innerHTML = `<div class="card-head"><div><h2>${days.length === 2 ? 'Heute & Morgen' : days[0][1]}</h2><p class="card-sub">Euer Plan unterwegs${navigator.onLine ? '' : ' · offline gespeichert'}</p></div></div>
+  const onTrip = days.some(([p, label]) => label === 'Heute' && p.c);
+  el.innerHTML = `<div class="card-head"><div><h2>${days.length === 2 ? 'Heute & Morgen' : days[0][1]}</h2><p class="card-sub">Euer Plan unterwegs${navigator.onLine ? '' : ' · offline gespeichert'}</p></div>
+      ${onTrip ? '<button class="text-btn board-open" type="button" data-board-open>⚓ Bord-Modus</button>' : ''}</div>
     <div class="today-grid">${days.map(([p, label]) => dayHtml(p, label)).join('')}</div>`;
   el.hidden = false;
   el.querySelectorAll('[data-trip]').forEach((b) => b.addEventListener('click', () => openTrip(DATA.cruises[+b.dataset.trip])));
   el.querySelectorAll('[data-port]').forEach((b) => b.addEventListener('click', () => showPort(b.dataset.port)));
+  el.querySelector('[data-board-open]')?.addEventListener('click', () => openBoard({ dayPlan, today: TODAY, addDay, countries: DATA.countries }));
 }
 
 // „Heute vor X Jahren“: welche Reise an diesem Kalendertag lief; sonst der nächste solche Tag in den kommenden 30 Tagen

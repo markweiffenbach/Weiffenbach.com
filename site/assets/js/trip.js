@@ -3,6 +3,7 @@ import { esc, fmt } from './charts.js';
 import { decryptBytes } from './crypto.js';
 import { entryHtml, fmtDay, fmtDate, flagEmoji, firstCallBadge, stopDetails, utc, kindIcon } from './diary.js';
 import { packHtml, bindPack } from './pack.js';
+import { downloadIcs } from './ics.js';
 
 const $ = (s) => document.querySelector(s);
 const DAY = 86400000;
@@ -79,6 +80,7 @@ function act(b) {
   const a = b.dataset.act;
   if (a === 'close') closeTrip();
   if (a === 'map') { closeTrip(); ctx.onShowMap(current.id); }
+  if (a === 'ics') downloadIcs(current);
   if (a === 'prev' || a === 'next') {
     const list = ctx.cruises;
     const i = list.indexOf(current) + (a === 'next' ? 1 : -1);
@@ -202,6 +204,7 @@ function render(c) {
     <div class="tp-stats">${stats.map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('')}</div>
     <div class="tp-actions">
       <button class="text-btn" type="button" data-act="map">Auf der Karte zeigen</button>
+      ${(c.planned || c.onboard) && document.documentElement.dataset.role !== 'friends' ? '<button class="text-btn" type="button" data-act="ics" title="Reise, Hafentage, Anreise und Buchungen als Kalenderdatei">📅 In den Kalender</button>' : ''}
       ${c.album ? `<a class="text-btn tp-album" href="${esc(c.album)}" target="_blank" rel="noopener noreferrer">Fotoalbum öffnen ↗</a>` : ''}
       <span class="tp-nav">
         <button class="text-btn" type="button" data-act="prev" ${i <= 0 ? 'disabled' : ''}>‹ Vorherige</button>

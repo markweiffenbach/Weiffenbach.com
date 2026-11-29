@@ -777,3 +777,35 @@ a.pub-flag:hover { background: var(--ctl-hover); }
 
 /* Wettervorhersage-Chip */
 .chip-info.fc { border-style: dashed; }
+
+/* Bord-Modus (privat): große Tagesansicht mit Countdown */
+.board { position: fixed; inset: 0; z-index: 2000; overflow-y: auto; background: radial-gradient(120% 80% at 50% 0%, #1c4570 0%, #0e2742 45%, #07131f 100%); color: #f2f2f2; padding: 18px 20px 40px; }
+:root[data-theme="light"] .board { background: linear-gradient(180deg, #dfe9f3, #f6f8fa); color: #0b0b0b; }
+.board-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; max-width: 760px; margin: 0 auto; }
+.board-title { font-size: 13px; letter-spacing: .14em; text-transform: uppercase; opacity: .8; }
+.board-body { max-width: 760px; margin: 0 auto; }
+.board-ship { margin-top: 22px; font-size: 15px; opacity: .8; }
+.board-port { margin-top: 18px; }
+.board-port h2 { font-size: clamp(40px, 11vw, 76px); font-weight: 600; line-height: 1.05; margin: 2px 0 10px; letter-spacing: -.01em; }
+.board-country { font-size: 15px; opacity: .85; }
+.board-count { margin-top: 22px; padding: 18px 20px; border-radius: 18px; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .14); display: grid; gap: 2px; }
+:root[data-theme="light"] .board-count { background: rgba(255, 255, 255, .7); border-color: rgba(0, 0, 0, .08); }
+.board-count span { font-size: 15px; opacity: .85; }
+.board-count b { font-size: clamp(44px, 13vw, 84px); font-weight: 650; line-height: 1.05; font-variant-numeric: tabular-nums; }
+.board-count small { font-size: 15px; opacity: .8; }
+.board-count.soon b { color: #ffb347; }
+.board-count.done b { font-size: 32px; }
+.board-note { margin-top: 10px; font-size: 13px; opacity: .7; }
+.board-list { margin-top: 26px; }
+.board-list h3 { font-size: 13px; letter-spacing: .12em; text-transform: uppercase; opacity: .8; margin-bottom: 8px; }
+.board-list ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 8px; font-size: 18px; }
+.board-list small { opacity: .75; font-size: 14px; }
+.board-open { white-space: nowrap; }
+
+/* Fotos je Hafen (privates Archiv) */
+.arch-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 6px; margin-bottom: 12px; }
+.arch-photo { position: relative; padding: 0; border: 0; border-radius: 8px; overflow: hidden; cursor: pointer; background: var(--ctl-bg); aspect-ratio: 4 / 3; }
+.arch-photo img { width: 100%; height: 100%; object-fit: cover; display: block; opacity: 0; transition: opacity .4s; }
+.arch-photo img.ready { opacity: 1; }
+.arch-photo span { position: absolute; left: 4px; bottom: 4px; font-size: 11px; padding: 1px 6px; border-radius: 6px; background: rgba(0, 0, 0, .55); color: #fff; }
+.board-top > span { display: flex; gap: 8px; align-items: center; }

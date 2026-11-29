@@ -81,7 +81,7 @@ a.card:hover { border-color: var(--line); background: var(--chip); }
 .grid-2 + .card, .grid-2 + section { margin-top: 16px; }
 @media (max-width: 820px) { .grid-2 { grid-template-columns: 1fr; } }
 
-.kpis { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-top: 24px; }
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-top: 24px; }
 .kpi { margin: 0; padding: 16px 18px; }
 .kpi b { display: block; font-size: 32px; font-weight: 600; line-height: 1.1; }
 .kpi span { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
@@ -188,3 +188,35 @@ select.search { width: auto; min-width: min(260px, 100%); appearance: auto; curs
 .cmp thead img, .cmp thead .ship-ph { width: 100%; max-width: 320px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; }
 .cmp tbody th { font-weight: 400; color: var(--ink-2); font-size: 14px; width: 28%; }
 .cmp td.win { font-weight: 700; }
+
+/* Hafenfoto */
+.port-photo img { max-height: 460px; }
+.print-btn { font: inherit; font-size: 14px; padding: 8px 14px; border-radius: 12px; border: 1px solid var(--line); background: var(--chip); color: var(--ink); cursor: pointer; }
+.print-btn:hover { background: var(--glass); }
+
+/* Druckansicht „Landgang-Spickzettel“: schwarz auf weiß, ohne Navigation und Effekte, kompakt */
+@media print {
+  :root { --ink: #000; --ink-2: #333; --muted: #555; --chip: #f2f2f2; --glass: #fff; --glass-border: #ccc; --line: #ccc; --accent: #000; --ocean: #e8eef4; --land: #fff; --land-line: #999; }
+  @page { margin: 12mm; }
+  body { background: #fff !important; color: #000; font-size: 11pt; }
+  body::before, .top-bar, .top-nav, .crumbs, .no-print, .foot p:first-child, .search, .filters, .leaflet-control-container { display: none !important; }
+  .wrap { max-width: none; padding: 0; }
+  .hero { padding: 0 0 8px; }
+  .hero h1 { font-size: 24pt; }
+  .lead { font-size: 11pt; }
+  .card { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; box-shadow: none; border: 1px solid #ccc; padding: 10px 12px; margin-bottom: 8px; break-inside: avoid; }
+  .grid-2 { grid-template-columns: 1fr 1fr; gap: 8px; }
+  .card h2 { font-size: 10pt; margin-bottom: 6px; }
+  .port-photo img { max-height: 55mm; }
+  .sights { grid-template-columns: 1fr 1fr; gap: 4px; }
+  .sight, .near-item, .entry { padding: 4px 8px; }
+  .climate { overflow: visible; }
+  .cl-row { min-width: 0; }
+  .cl-row > span { padding: 2px; font-size: 8.5pt; }
+  #map.map-small { height: 60mm; min-height: 0; }
+  a { color: #000; text-decoration: none; }
+  .links a::after { content: ""; }
+  .foot { padding: 6px 0 0; font-size: 8pt; }
+}
+.find-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px; }
+.find-list .badge { margin-left: 6px; font-weight: 400; vertical-align: 2px; }
