@@ -132,11 +132,13 @@ function cardHtml(s) {
     i.pax && ['Passagiere', fmt.format(i.pax)],
     i.yard && ['Werft', esc(i.yard)],
     i.cls && ['Klasse', esc(i.cls)],
+    /^\d{7}$/.test(i.imo || '') && ['IMO-Nummer', i.imo],
   ].filter(Boolean);
   const trips = s.trips.map((c) => `<button class="ship-trip${c.planned ? ' planned' : ''}" type="button" data-trip="${c.id}">
       <b>${c.start.slice(8, 10)}.${c.start.slice(5, 7)}.${year(c.start)}</b> ${esc(c.route)} <small>${plural(c.nights, 'Nacht', 'Nächte')}${c.planned ? ' · geplant' : ''}</small></button>`).join('');
   const sisters = i.sisters && i.sisters !== '–' ? i.sisters : '';
   const links = [i.wiki && linkHtml(i.wiki, 'Wikipedia'),
+    /^\d{7}$/.test(i.imo || '') && linkHtml(`https://www.vesselfinder.com/de/vessels/details/${i.imo}`, 'Aktuelle Position'),
     linkHtml(`https://www.google.com/search?q=${encodeURIComponent(`${s.name} Deckplan`)}`, 'Deckplan suchen')].filter(Boolean).join('');
   return `<article class="ship-card" id="${shipSlug(s.name)}">
       <div class="ship-img">${i.img ? `<img data-photo="${esc(i.img)}" alt="${esc(s.name)}">` : ''}<span class="ship-ph">${shipIcon}</span>

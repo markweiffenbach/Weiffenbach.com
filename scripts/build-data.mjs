@@ -26,6 +26,7 @@ import { webcrypto as crypto, createHash } from 'node:crypto';
 import { collectPhotos, collectLocalPhotos, encryptBytes, publicShipPhotos } from './photos.mjs';
 import { loadCache, saveCache, addWeather, addShipImages } from './enrich.mjs';
 import { buildPublic } from './public.mjs';
+import { addImo } from './opendata.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -187,7 +188,7 @@ async function loadSource() {
   let ships = [];
   try {
     ships = table(await fetchCSV(process.env.GID_SCHIFFE || '1500', 'Schiffe'),
-      ['Schiff', 'Indienststellung', 'BRZ', 'Länge (m)', 'Passagiere'], 'Schiffe', ['Hinweis', 'Werft', 'Klasse', 'Schwesterschiffe', 'Bild', 'Bewertung', 'Fazit', 'Bild öffentlich']);
+      ['Schiff', 'Indienststellung', 'BRZ', 'Länge (m)', 'Passagiere'], 'Schiffe', ['Hinweis', 'Werft', 'Klasse', 'Schwesterschiffe', 'Bild', 'Bewertung', 'Fazit', 'Bild öffentlich', 'IMO']);
   } catch (e) {
     warn(`Schiffsdaten nicht verfügbar (${e.message.split('.')[0]}) – Seite wird ohne sie gebaut.`);
   }
@@ -344,7 +345,7 @@ async function build() {
     const int = (v) => { const n = parseInt(String(v ?? '').replace(/[^\d-]/g, ''), 10); return Number.isFinite(n) ? n : null; };
     ships[r.Schiff] = { built: int(r.Indienststellung), gt: int(r.BRZ), length: parseNum(r['Länge (m)']),
       pax: int(r.Passagiere), note: r.Hinweis || '', yard: r.Werft || '', cls: r.Klasse || '', sisters: r.Schwesterschiffe || '', imgSrc: r.Bild || '', pubImg: r['Bild öffentlich'] || '',
-      rating: Math.max(0, Math.min(5, int(r.Bewertung) || 0)), verdict: r.Fazit || '' };
+      rating: Math.max(0, Math.min(5, int(r.Bewertung) || 0)), verdict: r.Fazit || '', imo: String(r.IMO || '').replace(/\D/g, '') };
   }
   for (const name of new Set(cruises.map((c) => c.ship))) {
     if (src.ships.length && !ships[name]) warn(`Schiffe: „${name}“ fehlt im Tab „Schiffe“ – bitte Zeile ergänzen.`);
@@ -493,6 +494,11 @@ const key = await deriveKey(password);
 cache = await loadCache(CACHE_DIR, key);
 const data = await build();
 const TODAY = new Date().toISOString().slice(0, 10);
+// IMO-Nummern (Sheet-Spalte „IMO“, sonst Wikidata) für Links zur aktuellen Position
+{
+  const imo = await addImo(data.ships, CACHE_DIR, { offline: !!FROM_JSON });
+  console.log(`ℹ IMO-Nummern: ${Object.keys(data.ships).length - imo.missing} von ${Object.keys(data.ships).length} Schiffen (${imo.fetched} neu abgefragt).`);
+}
 // Schiffsdaten mit Bild-Vorgabe sichern, bevor addShipImages sie umschreibt
 const shipsRaw = structuredClone(data.ships);
 
@@ -501,6 +507,7 @@ const shipsRaw = structuredClone(data.ships);
   const own = await publicShipPhotos(warn);
   const pub = await buildPublic({ data, ships: shipsRaw, outDir: OUT, cacheDir: CACHE_DIR, today: TODAY, offline: !!FROM_JSON, own });
   console.log(`ℹ Öffentlich: ${pub.ports} Häfen, ${pub.ships} Schiffe (${pub.ownPhotos} mit eigenem, ${pub.photos} mit gemeinfreiem Foto), ${pub.tips} freigegebene Tipps, ${pub.pages} Seiten.`);
+  console.log(`ℹ Sehenswertes: ${pub.sights.have} von ${pub.ports} Häfen (${pub.sights.fetched} neu abgefragt${pub.sights.limited ? ', Overpass ausgelastet' : ''}).`);
   console.log(`ℹ Klima: ${pub.climate.have} von ${pub.ports} Häfen (${pub.climate.fetched} neu abgefragt${pub.climate.limited ? ', Open-Meteo-Limit erreicht' : ''}).`);
   if (pub.ownFailed) warn(`${pub.ownFailed} eigene Schiffsfotos konnten nicht ohne Metadaten gespeichert werden (nur JPEG und PNG) und werden nicht gezeigt.`);
   if (pub.ownUnused) warn(`${pub.ownUnused} eigene Schiffsfotos passen zu keinem Schiff vergangener Reisen (Dateiname = Schiffsname).`);
