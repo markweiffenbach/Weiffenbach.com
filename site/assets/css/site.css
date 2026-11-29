@@ -98,7 +98,7 @@ h1, h2, h3, p { margin: 0; }
 .pub-kicker { font-size: 12px; letter-spacing: .2em; text-transform: uppercase; color: var(--kicker); }
 .pub-hero h1 { font-size: clamp(36px, 7vw, 64px); font-weight: 600; line-height: 1.05; margin-top: 8px; letter-spacing: -.01em; }
 .pub-lead { margin-top: 12px; font-size: 18px; color: var(--ink-2); max-width: 720px; }
-.pub-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.pub-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; } /* 5 oder 6 Kacheln, immer volle Breite */
 .pub-kpi { padding: 16px 18px; border-radius: var(--radius); background: var(--glass); border: 1px solid var(--glass-border); box-shadow: var(--glass-shadow);
   backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); text-decoration: none; color: inherit; }
 a.pub-kpi:hover { background: var(--ctl-hover); }
@@ -720,10 +720,10 @@ body { background: var(--page); }
 .pub-wave.w2 { opacity: .24; bottom: 7px; height: 20px; animation-duration: 19s; animation-direction: reverse; }
 .pub-wave.w3 { opacity: .36; bottom: 0; height: 18px; animation-duration: 13s; }
 @keyframes wb-wave { from { transform: translate3d(0, 0, 0); } to { transform: translate3d(-50%, 0, 0); } }
-.pub-liner { position: absolute; left: 0; bottom: 18px; width: 120px; height: 40px; color: var(--ink); opacity: .55;
+.pub-liner { position: absolute; left: 0; bottom: 13px; width: 150px; height: 42px; color: var(--ink); opacity: .55;
   animation: wb-sail 75s linear -27s infinite; will-change: transform; }
 .pub-liner svg { width: 100%; height: 100%; display: block; animation: wb-bob 4.5s ease-in-out infinite; }
-@keyframes wb-sail { from { transform: translate3d(-140px, 0, 0); } to { transform: translate3d(calc(min(100vw, 1180px) + 20px), 0, 0); } }
+@keyframes wb-sail { from { transform: translate3d(-170px, 0, 0); } to { transform: translate3d(calc(min(100vw, 1180px) + 20px), 0, 0); } }
 @keyframes wb-bob { 0%, 100% { transform: translateY(0) rotate(0deg); } 50% { transform: translateY(2px) rotate(-.6deg); } }
 
 /* Häfen auf der Weltkarte erscheinen nacheinander (von West nach Ost) */

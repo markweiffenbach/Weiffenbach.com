@@ -460,7 +460,7 @@ export async function buildPublic({ data, ships, outDir, cacheDir, today, offlin
     <section class="pub-hero"><p class="pub-kicker">Landgang auf eigene Faust</p><h1 id="pub-h1">Häfen &amp; Schiffe</h1>
       <p class="pub-lead">${lead}</p>
       <div class="pub-horizon" aria-hidden="true">
-        <span class="pub-liner"><svg viewBox="0 0 120 40" fill="currentColor"><path d="M4 27h112l-9 11H14z"/><path d="M20 27v-6h76v6zM28 21v-5h58v5zM36 16v-4h40v4z" opacity=".85"/><path d="M78 12V5h8l1 7z"/><path d="M8 27h6v-3H8z" opacity=".7"/></svg></span>
+        <span class="pub-liner"><svg viewBox="0 0 200 56" fill="currentColor"><path d="M4 41H178C186 41 192 39.5 197 36.5C193.5 45 185 50 172 50H17C10.5 50 6.5 46.5 4 41Z"/><path d="M14 39.5V34H169C175.5 34 180.5 36 184 39.5Z" opacity=".92"/><path d="M22 32.5V28H157C163 28 167.5 29.8 170.5 32.5Z" opacity=".86"/><path d="M31 26.5V22H145C150 22 153.8 23.8 156 26.5Z" opacity=".8"/><path d="M44 20.5V16.5H127C131 16.5 134 18 136 20.5Z" opacity=".74"/><path d="M62 16.5L57 5.5H71.5L78 16.5Z" opacity=".9"/><path d="M57 5.5H71.5L72.6 7.4H57.9Z" opacity=".5"/><path d="M117.4 16.5V10.6H118.8V16.5Z" opacity=".7"/><circle cx="118.1" cy="8.6" r="2.3" opacity=".7"/></svg></span>
         <span class="pub-wave w1"></span><span class="pub-wave w2"></span><span class="pub-wave w3"></span>
       </div></section>
     <div class="pub-kpis">${kpi(portList.length, 'Häfen', '/haefen/')}${kpi(countries.size, 'Länder')}${kpi(byK.size, 'Kontinente')}${kpi(shipList.length, 'Schiffe', '/schiffe/')}${kpi(byLine.size, 'Reedereien', '/schiffe/')}${tips ? kpi(tips, 'Tipps', '/haefen/') : ''}</div>
