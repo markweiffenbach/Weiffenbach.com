@@ -178,13 +178,15 @@ function page({ title, desc, canonical, body, head = '', image = '' }) {
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#0a0a0a">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b1d30'/%3E%3Ctext x='32' y='44' font-size='34' text-anchor='middle'%3E%E2%9A%93%3C/text%3E%3C/svg%3E">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="apple-touch-icon" href="/assets/img/icon-180.png">
 <link rel="stylesheet" href="/assets/css/public.css">
 ${head}
 </head>
 <body>
 <header class="top"><div class="wrap top-bar">
   <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">⚓</span><span><span class="brand-title">Häfen &amp; Schiffe</span><span class="brand-sub">Landgang auf eigene Faust</span></span></a>
-  <nav class="top-nav"><a href="/haefen/">Häfen</a><a href="/schiffe/">Schiffe</a><a href="/#anmelden" class="login">Anmelden</a></nav>
+  <nav class="top-nav"><a href="/haefen/">Häfen</a><a href="/laender/">Länder</a><a href="/schiffe/">Schiffe</a><a href="/#anmelden" class="login">Anmelden</a></nav>
 </div></header>
 <main class="wrap">
 ${body}
@@ -252,6 +254,18 @@ export async function buildPublic({ data, ships, outDir, cacheDir, today, offlin
   const portList = [...ports.values()].sort((a, b) => a.name.localeCompare(b.name, 'de'));
   const countries = new Set(portList.map((p) => p.country));
   const climate = await addClimate(portList, cacheDir, { offline });
+  // Reisezeit je Monat aus Ø Höchsttemperatur und Regentagen; „gut“ = angenehm oder warm, nicht regnerisch
+  const RZ = { kalt: 'kalt', kuehl: 'kühl', gut: 'gut', warm: 'warm', heiss: 'heiß', nass: 'nass' };
+  const RZ_LONG = { kalt: 'kalt (unter 12 °C)', kuehl: 'kühl (12–18 °C)', gut: 'angenehm (18–29 °C)', warm: 'warm (29–32 °C)', heiss: 'heiß (über 32 °C)', nass: 'regnerisch (13+ Regentage)' };
+  const rateMonth = ([hi, , rain]) => (hi < 12 ? 'kalt' : hi < 18 ? 'kuehl' : rain >= 13 ? 'nass' : hi <= 29 ? 'gut' : hi <= 32 ? 'warm' : 'heiss');
+  const goodMonths = (c) => (c ? c.m.map((x, i) => (['gut', 'warm'].includes(rateMonth(x)) ? i : -1)).filter((i) => i >= 0) : []);
+  const MONTHS_LONG = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+  // Mittleres Klima mehrerer Häfen (für Länderseiten)
+  const avgClimate = (list) => {
+    const cs = list.map((p) => p.climate).filter(Boolean);
+    if (!cs.length) return null;
+    return { m: Array.from({ length: 12 }, (_, i) => [0, 1, 2].map((j) => Math.round((cs.reduce((a, c) => a + c.m[i][j], 0) / cs.length) * 10) / 10)), n: cs.length };
+  };
   const sights = await addSights(portList, cacheDir, { offline });
   // Häfen in der Nähe (Luftlinie, höchstens 6 innerhalb von 600 km)
   for (const p of portList) {
@@ -261,7 +275,17 @@ export async function buildPublic({ data, ships, outDir, cacheDir, today, offlin
   const files = new Map();
   const countryLine = (p) => `${flag(p.a2)} ${esc(p.country)}`;
   const stars = (n) => (n ? `<span class="stars" aria-label="${n} von 5 Sternen">${'★'.repeat(n)}${'☆'.repeat(5 - n)}</span>` : '');
-  const portCard = (p) => `<a class="card port-card" href="/hafen/${p.slug}/">
+  // Länder: Gruppen, Slugs, ISO-Nummern (für die eingefärbte Weltkarte)
+  const lands = new Map();
+  for (const p of portList) {
+    let c = lands.get(p.country);
+    if (!c) { c = { name: p.country, a2: p.a2, k: p.k, n: (data.countries[p.country] || {}).n || '', slug: slug(p.country), ports: [] }; lands.set(p.country, c); }
+    c.ports.push(p);
+  }
+  const landList = [...lands.values()].sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  const visitedJson = `<script id="visited" type="application/json">${JSON.stringify([...new Set(landList.map((c) => c.n).filter(Boolean))])}</script>`;
+  const countryLink = (p) => `<a href="/land/${lands.get(p.country).slug}/">${countryLine(p)}</a>`;
+  const portCard = (p) => `<a class="card port-card" href="/hafen/${p.slug}/" data-good="${goodMonths(p.climate).join(' ')}">
       <span class="pc-name">${esc(p.name)}</span><span class="pc-country">${countryLine(p)}</span>
       ${p.entries.length || p.tender ? `<span class="pc-meta">${p.entries.length ? `<span class="badge">${p.entries.length} ${p.entries.length === 1 ? 'Tipp' : 'Tipps'}</span>` : ''}${p.tender ? '<span class="badge">Tender</span>' : ''}</span>` : ''}
     </a>`;
@@ -278,11 +302,13 @@ export async function buildPublic({ data, ships, outDir, cacheDir, today, offlin
   const climateHtml = (c) => `<section class="card"><h2>Klima</h2>
       <div class="climate" role="table" aria-label="Klima nach Monat">
         <div class="cl-row cl-head" role="row"><span role="rowheader"></span>${MONTHS.map((m) => `<span role="columnheader">${m}</span>`).join('')}</div>
+        <div class="cl-row cl-rz" role="row"><span role="rowheader">Reisezeit</span>${c.m.map((x, i) => { const r = rateMonth(x); return `<span role="cell" class="rz rz-${r}" title="${MONTHS_LONG[i]}: ${RZ_LONG[r]}">${RZ[r]}</span>`; }).join('')}</div>
         <div class="cl-row" role="row"><span role="rowheader">Ø Höchst&shy;temperatur</span>${c.m.map(([hi]) => `<span role="cell" class="cl-hi">${deg(hi)}</span>`).join('')}</div>
         <div class="cl-row" role="row"><span role="rowheader">Ø Tiefst&shy;temperatur</span>${c.m.map(([, lo]) => `<span role="cell">${deg(lo)}</span>`).join('')}</div>
         <div class="cl-row" role="row"><span role="rowheader">Regentage</span>${c.m.map(([, , r]) => `<span role="cell">${r}</span>`).join('')}</div>
       </div>
-      <p class="muted cl-note">Monatsmittel ${climate.years}, Regentage mit mindestens 1 mm Niederschlag. Daten: Open-Meteo (ERA5), CC BY 4.0.</p></section>`;
+      <p class="rz-legend">${Object.keys(RZ).map((r) => `<span class="rz rz-${r}">${RZ[r]}</span> ${RZ_LONG[r].replace(/^\S+ \((.*)\)$/, '$1')}`).join(' ')}</p>
+      <p class="muted cl-note">${c.n > 1 ? `Mittel über ${c.n} Häfen; ` : ''}Monatsmittel ${climate.years}, Regentage mit mindestens 1 mm Niederschlag. Daten: Open-Meteo (ERA5), CC BY 4.0.</p></section>`;
   const km = (x) => (x < 10 ? '< 10 km' : `≈ ${fmt.format(Math.round(x / 10) * 10)} km`);
   // Gehzeit grob aus der Luftlinie (Umwegfaktor 1,3, 4,5 km/h)
   const walk = (m) => { const min = Math.max(5, Math.round((m * 1.3) / 75 / 5) * 5); return min > 60 ? '' : ` · ≈ ${min} Min. zu Fuß`; };
@@ -294,7 +320,7 @@ export async function buildPublic({ data, ships, outDir, cacheDir, today, offlin
   for (const p of portList) {
     const info = countryInfo[p.a2] || {};
     const [tzZone = '', tzDiff = ''] = timeZoneText(p.climate?.tz).split(' · ');
-    const facts = [['Land', countryLine(p)], ['Kontinent', esc(p.k)], ['Währung', esc(info.cur || '')], ['Sprache', esc(info.lang || '')],
+    const facts = [['Land', countryLink(p)], ['Kontinent', esc(p.k)], ['Währung', esc(info.cur || '')], ['Sprache', esc(info.lang || '')],
       ['Steckdose', info.plug ? `Typ ${esc(info.plug)}` : ''], ['Zeitzone', esc(tzZone)], ['Zeitunterschied', esc(tzDiff)],
       ['Ausbooten', p.tender ? 'Tender (Ausbooten)' : 'Anleger, soweit bekannt']].filter(([, v]) => v);
     const mapPts = [{ n: p.name, s: p.slug, c: p.country, la: p.lat, lo: p.lng, t: p.entries.length, cur: 1 },
@@ -304,7 +330,7 @@ export async function buildPublic({ data, ships, outDir, cacheDir, today, offlin
       title: `${p.name} – Landgang auf eigene Faust | Häfen & Schiffe`, canonical: `/hafen/${p.slug}/`,
       desc: `${p.name} (${p.country}) als Kreuzfahrthafen: ${p.entries.length ? p.entries.map((e) => e.title).filter(Boolean).slice(0, 3).join(', ') : 'Infos für den Landgang'}.`,
       body: `<nav class="crumbs"><a href="/haefen/">Häfen</a> › ${esc(p.name)}</nav>
-      <section class="hero"><p class="kicker">${countryLine(p)}</p><h1>${esc(p.name)}</h1>
+      <section class="hero"><p class="kicker">${countryLink(p)}</p><h1>${esc(p.name)}</h1>
         <p class="lead">${p.entries.length ? `${p.entries.length} ${p.entries.length === 1 ? 'Tipp' : 'Tipps'} für den Landgang` : `Infos für den Landgang: ${[p.sights?.length && 'Sehenswertes', 'Land', p.climate && 'Klima, Zeitzone'].filter(Boolean).join(', ')} und Häfen in der Nähe.`}</p></section>
       <div class="grid-2">
         <section class="card"><h2>Auf einen Blick</h2><dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></section>
@@ -345,6 +371,7 @@ export async function buildPublic({ data, ships, outDir, cacheDir, today, offlin
         ${s.rating || s.verdict ? `<section class="card"><h2>Fazit</h2><p class="verdict">${stars(s.rating)}</p>${s.verdict ? `<p>${esc(s.verdict)}</p>` : ''}</section>` : ''}
         <section class="card"><h2>Steckbrief</h2><dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
           ${s.sisters && s.sisters !== '–' ? `<p class="muted">Schwesterschiffe: ${esc(s.sisters)}</p>` : ''}
+          <p class="links"><a href="/schiffe/vergleich/?a=${s.slug}">Mit einem anderen Schiff vergleichen ›</a></p>
           ${pos.length ? `<h2 class="sub">Wo ist das Schiff gerade?</h2><p class="links">${pos.map(([l, u]) => `<a href="${u}" rel="noopener nofollow" target="_blank">${l} ↗</a>`).join('')}</p>
           <p class="muted cl-note">Aktuelle Position nach AIS-Daten bei externen Anbietern; dort gelten deren Datenschutzbestimmungen.</p>` : ''}</section>
       </div>`,
@@ -361,23 +388,85 @@ export async function buildPublic({ data, ships, outDir, cacheDir, today, offlin
     head: '<link rel="stylesheet" href="/assets/vendor/leaflet/leaflet.css">',
     body: `<section class="hero"><p class="kicker">Landgang auf eigene Faust</p><h1>${portList.length} Häfen in ${countries.size} Ländern</h1>
       <p class="lead">${tips ? 'Was man in Kreuzfahrthäfen ohne Schiffsausflug unternehmen kann – mit Tipps, Länderinfos und Klima.' : 'Kreuzfahrthäfen mit Länderinfos, Klima, Zeitzone und Häfen in der Nähe.'}</p>
-      <input class="search" id="q" type="search" placeholder="Hafen oder Land suchen" aria-label="Hafen oder Land suchen"></section>
+      <div class="filters"><input class="search" id="q" type="search" placeholder="Hafen oder Land suchen" aria-label="Hafen oder Land suchen">
+      <select class="search" id="m" aria-label="Nur Häfen mit angenehmer Reisezeit im Monat"><option value="">Reisezeit: alle Monate</option>${MONTHS_LONG.map((m, i) => `<option value="${i}">Angenehm im ${m}</option>`).join('')}</select></div>
+      <p class="muted" id="nohits" hidden>Kein Hafen passt zu dieser Auswahl.</p></section>
     <section class="card"><h2>Weltkarte</h2><div id="map" role="region" aria-label="Karte der Häfen"></div></section>
     ${[...byK.entries()].sort((a, b) => ORDER.indexOf(a[0]) - ORDER.indexOf(b[0])).map(([k, list]) => `<section class="continent"><h2>${esc(k)} <small>${list.length}</small></h2>
       <div class="port-grid">${list.map(portCard).join('')}</div></section>`).join('')}
-    <script id="ports" type="application/json">${JSON.stringify(mapData).replace(/</g, '\\u003c')}</script>
+    <script id="ports" type="application/json">${JSON.stringify(mapData).replace(/</g, '\\u003c')}</script>${visitedJson}
     <script src="/assets/vendor/leaflet/leaflet.js"></script><script src="/assets/vendor/topojson-client.min.js"></script>
     <script src="/assets/js/public-map.js"></script><script src="/assets/js/public-search.js"></script>`,
+  }));
+
+  // Länderseiten und Länderübersicht
+  for (const c of landList) {
+    const info = countryInfo[c.a2] || {};
+    const zones = [...new Set(c.ports.map((p) => timeZoneText(p.climate?.tz).split(' · ')[0]).filter(Boolean))];
+    const diffs = [...new Set(c.ports.map((p) => timeZoneText(p.climate?.tz).split(' · ')[1]).filter(Boolean))];
+    const facts = [['Kontinent', esc(c.k)], ['Währung', esc(info.cur || '')], ['Sprache', esc(info.lang || '')], ['Steckdose', info.plug ? `Typ ${esc(info.plug)}` : ''],
+      ['Zeitzone', esc(zones.join(' · '))], ['Zeitunterschied', diffs.length === 1 ? esc(diffs[0]) : '']].filter(([, v]) => v);
+    const clim = avgClimate(c.ports);
+    const pts = c.ports.map((p) => ({ n: p.name, s: p.slug, c: p.country, la: p.lat, lo: p.lng, t: p.entries.length }));
+    const good = clim ? goodMonths(clim).map((i) => MONTHS_LONG[i]) : [];
+    files.set(`land/${c.slug}/index.html`, page({
+      title: `${c.name} – ${c.ports.length === 1 ? 'Kreuzfahrthafen' : `${c.ports.length} Kreuzfahrthäfen`} | Häfen & Schiffe`, canonical: `/land/${c.slug}/`,
+      desc: `${c.name} mit dem Kreuzfahrtschiff: ${c.ports.slice(0, 4).map((p) => p.name).join(', ')}${c.ports.length > 4 ? ' u. a.' : ''} – Währung, Steckdose, Zeitzone und beste Reisezeit.`,
+      head: '<link rel="stylesheet" href="/assets/vendor/leaflet/leaflet.css">',
+      body: `<nav class="crumbs"><a href="/laender/">Länder</a> › ${esc(c.name)}</nav>
+      <section class="hero"><p class="kicker">${esc(c.k)}</p><h1>${flag(c.a2)} ${esc(c.name)}</h1>
+        <p class="lead">${c.ports.length === 1 ? '1 Kreuzfahrthafen' : `${c.ports.length} Kreuzfahrthäfen`}${good.length && good.length < 12 ? ` · angenehme Reisezeit: ${good.length > 4 ? `${good[0]} bis ${good.at(-1)}` : good.join(', ')}` : ''}</p></section>
+      <div class="grid-2">
+        <section class="card"><h2>Auf einen Blick</h2><dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></section>
+        <section class="card"><h2>Lage</h2><div id="map" class="map-small" data-max-zoom="6" role="region" aria-label="Karte der Häfen in ${esc(c.name)}"></div></section>
+      </div>
+      <section class="continent"><h2>Häfen <small>${c.ports.length}</small></h2><div class="port-grid">${c.ports.map(portCard).join('')}</div></section>
+      ${clim ? climateHtml(clim) : ''}
+      <script id="ports" type="application/json">${JSON.stringify(pts).replace(/</g, '\\u003c')}</script>
+      <script src="/assets/vendor/leaflet/leaflet.js"></script><script src="/assets/vendor/topojson-client.min.js"></script>
+      <script src="/assets/js/public-map.js"></script>`,
+    }));
+  }
+  const landsByK = new Map();
+  for (const c of landList) { if (!landsByK.has(c.k)) landsByK.set(c.k, []); landsByK.get(c.k).push(c); }
+  files.set('laender/index.html', page({
+    title: `${landList.length} Länder mit Kreuzfahrthäfen | Häfen & Schiffe`, canonical: '/laender/',
+    desc: `${landList.length} Länder mit Kreuzfahrthäfen: Währung, Steckdose, Zeitzone und beste Reisezeit je Land.`,
+    head: '<link rel="stylesheet" href="/assets/vendor/leaflet/leaflet.css">',
+    body: `<section class="hero"><p class="kicker">Länder</p><h1>${landList.length} Länder auf ${landsByK.size} Kontinenten</h1>
+      <p class="lead">Kreuzfahrthäfen nach Land – mit Währung, Steckdose, Zeitzone und bester Reisezeit.</p></section>
+    <section class="card"><h2>Weltkarte</h2><div id="map" role="region" aria-label="Karte der Länder und Häfen"></div></section>
+    ${[...landsByK.entries()].sort((a, b) => ORDER.indexOf(a[0]) - ORDER.indexOf(b[0])).map(([k, list]) => `<section class="continent"><h2>${esc(k)} <small>${list.length}</small></h2>
+      <div class="port-grid">${list.map((c) => `<a class="card port-card" href="/land/${c.slug}/"><span class="pc-name">${flag(c.a2)} ${esc(c.name)}</span>
+        <span class="pc-country">${c.ports.length === 1 ? '1 Hafen' : `${c.ports.length} Häfen`}</span></a>`).join('')}</div></section>`).join('')}
+    <script id="ports" type="application/json">${JSON.stringify(mapData).replace(/</g, '\\u003c')}</script>${visitedJson}
+    <script src="/assets/vendor/leaflet/leaflet.js"></script><script src="/assets/vendor/topojson-client.min.js"></script>
+    <script src="/assets/js/public-map.js"></script>`,
   }));
 
   const byLine = new Map();
   for (const s of shipList) { if (!byLine.has(s.line)) byLine.set(s.line, []); byLine.get(s.line).push(s); }
   const rated = shipList.filter((s) => s.rating || s.verdict).length;
+  const cmp = shipList.map((s) => ({ n: s.name, s: s.slug, l: s.line, b: s.built || null, gt: s.gt || null, len: s.length || null, pax: s.pax || null,
+    c: s.cls || '', y: s.yard || '', r: s.rating || 0, f: s.photo ? s.photo.file : '', sis: s.sisters && s.sisters !== '–' ? s.sisters : '' }));
+  files.set('schiffe/vergleich/index.html', page({
+    title: 'Kreuzfahrtschiffe vergleichen | Häfen & Schiffe', canonical: '/schiffe/vergleich/',
+    desc: `Zwei von ${shipList.length} Kreuzfahrtschiffen nebeneinander: Größe, Passagiere, Baujahr, Werft und Fazit.`,
+    body: `<nav class="crumbs"><a href="/schiffe/">Schiffe</a> › Vergleich</nav>
+    <section class="hero"><p class="kicker">Schiffe</p><h1>Schiffe vergleichen</h1>
+      <p class="lead">Zwei Schiffe nebeneinander – Größe, Passagiere, Baujahr und Werft.</p>
+      <div class="filters"><select class="search" id="cmp-a" aria-label="Erstes Schiff"></select><select class="search" id="cmp-b" aria-label="Zweites Schiff"></select></div></section>
+    <section class="card cmp-card"><div id="cmp" aria-live="polite"><p class="muted">Vergleich wird geladen …</p></div></section>
+    <script id="ships" type="application/json">${JSON.stringify(cmp).replace(/</g, '\\u003c')}</script>
+    <script src="/assets/js/public-compare.js"></script>`,
+  }));
+
   files.set('schiffe/index.html', page({
     title: `Kreuzfahrtschiffe – ${rated ? 'Steckbrief und Fazit' : 'Steckbriefe'} | Häfen & Schiffe`, canonical: '/schiffe/',
     desc: `${shipList.length} Kreuzfahrtschiffe von ${byLine.size} Reedereien mit Steckbrief${rated ? ' und Fazit' : ''}.`,
     body: `<section class="hero"><p class="kicker">Schiffe</p><h1>${shipList.length} Schiffe, ${byLine.size} Reedereien</h1>
-      <p class="lead">${rated ? `Steckbrief und ehrliches Fazit nach einer Reise an Bord${rated < shipList.length ? ` (bisher zu ${rated} Schiffen)` : ''}.` : 'Steckbriefe mit Baujahr, Größe, Passagierzahl und Werft.'}</p></section>
+      <p class="lead">${rated ? `Steckbrief und ehrliches Fazit nach einer Reise an Bord${rated < shipList.length ? ` (bisher zu ${rated} Schiffen)` : ''}.` : 'Steckbriefe mit Baujahr, Größe, Passagierzahl und Werft.'}</p>
+      <p class="links" style="margin-top:12px"><a href="/schiffe/vergleich/">Zwei Schiffe vergleichen ›</a></p></section>
     ${[...byLine.entries()].sort((a, b) => a[0].localeCompare(b[0], 'de')).map(([line, list]) => `<section class="continent"><h2>${esc(line)} <small>${list.length}</small></h2>
       <div class="ship-grid">${list.map((s) => `<a class="card ship-card" href="/schiff/${s.slug}/">
         ${s.photo ? `<img src="/assets/img/schiffe/${s.photo.file}" alt="" loading="lazy">` : '<span class="ship-ph" aria-hidden="true">🚢</span>'}
@@ -473,10 +562,10 @@ export async function buildPublic({ data, ships, outDir, cacheDir, today, offlin
       <section class="pub-card pub-wide"><div class="pub-head"><h2>Schiffe</h2><a href="/schiffe/">Alle Schiffe ›</a></div><div class="pub-ships">${topShips.map((s) => `<a class="pub-ship" href="/schiff/${s.slug}/">
         ${s.photo ? `<img src="/assets/img/schiffe/${s.photo.file}" alt="" loading="lazy">` : '<span class="ps-ph" aria-hidden="true">🚢</span>'}
         <span class="ps-name">${esc(s.name)}</span><span class="ps-line">${esc(s.line)} ${stars(s.rating)}</span></a>`).join('')}</div></section>
-      <section class="pub-card pub-wide"><h2>Länder</h2><div class="pub-flags">${[...byCountry.entries()].sort((a, b) => a[0].localeCompare(b[0], 'de'))
-        .map(([c, v]) => `<span class="pub-flag">${flag(v.a2)} ${esc(c)} <small>${v.n}</small></span>`).join('')}</div></section>
+      <section class="pub-card pub-wide"><div class="pub-head"><h2>Länder</h2><a href="/laender/">Alle Länder ›</a></div><div class="pub-flags">${[...byCountry.entries()].sort((a, b) => a[0].localeCompare(b[0], 'de'))
+        .map(([c, v]) => `<a class="pub-flag" href="/land/${lands.get(c).slug}/">${flag(v.a2)} ${esc(c)} <small>${v.n}</small></a>`).join('')}</div></section>
     </div>
-    <script id="ports" type="application/json">${JSON.stringify(mapData).replace(/</g, '\\u003c')}</script>`;
+    <script id="ports" type="application/json">${JSON.stringify(mapData).replace(/</g, '\\u003c')}</script>${visitedJson}`;
     await writeFile(indexFile, index.replace('<!--PUBLIC-DASHBOARD-->', dash));
   }
 

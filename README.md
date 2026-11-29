@@ -20,6 +20,11 @@ Homepage mit passwortgeschütztem Dashboard „Schiffsurlaube“. Die Daten komm
     (Abfragedienst, CC0; höchstens 60 Häfen pro Build, alle 180 Tage neu).
     Schiffsseiten verlinken die aktuelle Position (VesselFinder, MarineTraffic) über die IMO-Nummer: optionale Spalte „IMO“
     im Tab „Schiffe“, sonst automatisch aus Wikidata.
+    Weitere öffentliche Seiten: Länderseiten (`/land/<land>/`, Übersicht `/laender/`), Schiffsvergleich (`/schiffe/vergleich/`),
+    „Reisezeit“ je Monat aus dem Klima (kalt/kühl/gut/warm/heiß/nass) mit Monatsfilter in der Häfen-Übersicht;
+    besuchte Länder auf den Weltkarten eingefärbt. Die Website lässt sich als App installieren (`site/manifest.webmanifest`).
+    Privat: Wettervorhersage (Open-Meteo) für Hafentage der nächsten 16 Tage, Packliste je geplanter Reise
+    (Vorlage und Häkchen nur im Browser gespeichert), Jahresrückblick auf der Übersicht.
     Spalte „Bild öffentlich“ im Tab „Schiffe“: `File:<Commons-Datei>` oder ein https-Link auf ein selbst geprüftes gemeinfreies Bild
     legt das öffentliche Foto fest, `kein` blendet es aus (die Spalte „Bild“ gilt nur für den privaten Bereich).
     Impressum und Datenschutzerklärung unter `/impressum/` und `/datenschutz/`; Name und Anschrift kommen aus den Secrets

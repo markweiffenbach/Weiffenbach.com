@@ -18,6 +18,9 @@
   <meta name="twitter:card" content="summary_large_image">
   <meta name="theme-color" content="#0b1d30">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230b1d30'/%3E%3Cpath d='M12 38c5 0 5-4 10-4s5 4 10 4 5-4 10-4 5 4 10 4' fill='none' stroke='%237fb2ec' stroke-width='4' stroke-linecap='round'/%3E%3Ctext x='32' y='30' font-family='system-ui,sans-serif' font-size='22' font-weight='600' fill='%23fff' text-anchor='middle'%3EW%3C/text%3E%3C/svg%3E">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/assets/img/icon-180.png">
+  <meta name="apple-mobile-web-app-title" content="Häfen & Schiffe">
   <link rel="stylesheet" href="assets/vendor/leaflet/leaflet.css">
   <link rel="stylesheet" href="assets/css/site.css">
 </head>
@@ -29,7 +32,7 @@
   <header class="pub-top"><div class="wrap pub-topbar">
     <a class="pub-brand" href="/"><span class="pub-mark" aria-hidden="true">⚓</span><span><span class="pub-title">Häfen &amp; Schiffe</span><span class="pub-sub">weiffenbach.com</span></span></a>
     <nav class="pub-nav">
-      <a href="/haefen/">Häfen</a><a href="/schiffe/">Schiffe</a>
+      <a href="/haefen/">Häfen</a><a href="/laender/">Länder</a><a href="/schiffe/">Schiffe</a>
       <button type="button" id="login-open" class="pub-login">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" d="M16.5 10.5V6.75a4.5 4.5 0 10-9 0v3.75m-.75 11.25h10.5a2.25 2.25 0 002.25-2.25v-6.75a2.25 2.25 0 00-2.25-2.25H6.75a2.25 2.25 0 00-2.25 2.25v6.75a2.25 2.25 0 002.25 2.25z"/></svg>
         Anmelden</button>
@@ -40,7 +43,7 @@
   </main>
   <footer class="wrap pub-foot">
     <p>Persönliche Erfahrungen von Kreuzfahrten, ohne Gewähr. Preise, Öffnungszeiten und Wege ändern sich – vor Ort prüfen.</p>
-    <p>Länder: Natural Earth (gemeinfrei) · Klima und Zeitzonen: <a href="https://open-meteo.com/" rel="noopener" target="_blank">Open-Meteo</a> (CC BY 4.0) · Schiffsfotos: eigene Aufnahmen oder gemeinfreie Bilder, Nachweis am Bild · © <span id="year"></span></p>
+    <p>Länder: Natural Earth (gemeinfrei) · Klima und Zeitzonen: <a href="https://open-meteo.com/" rel="noopener" target="_blank">Open-Meteo</a> (CC BY 4.0) · Sehenswertes und IMO-Nummern: Wikidata (CC0) · Schiffsfotos: eigene Aufnahmen oder gemeinfreie Bilder, Nachweis am Bild · © <span id="year"></span></p>
     <p><a href="/impressum/">Impressum</a> · <a href="/datenschutz/">Datenschutz</a></p>
   </footer>
 </div>
@@ -136,6 +139,7 @@
 
     <section class="card today" id="today" aria-live="polite" hidden></section>
     <section class="card memory" id="memory" aria-live="polite" hidden></section>
+    <section class="card review" id="review" hidden></section>
 
     <section class="filters" id="filters" aria-label="Filter">
       <div class="filter">

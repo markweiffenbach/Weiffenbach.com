@@ -161,3 +161,30 @@ a.card:hover { border-color: var(--line); background: var(--chip); }
 .sights { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 8px; }
 .sight { display: flex; flex-direction: column; padding: 10px 14px; border-radius: 12px; background: var(--chip); text-decoration: none; }
 .sight:hover { background: var(--glass); }
+
+/* Filterzeile (Suche + Monat, Schiffsauswahl) */
+.filters { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 20px; }
+.filters .search { margin-top: 0; }
+select.search { width: auto; min-width: min(260px, 100%); appearance: auto; cursor: pointer; }
+
+/* Reisezeit je Monat (aus dem Klima berechnet) */
+.rz { display: inline-block; border-radius: 6px; font-size: 12px; font-weight: 600; padding: 2px 6px; }
+.cl-rz > .rz { padding: 6px 2px; font-size: 12px; }
+.rz-kalt { background: rgba(120, 140, 170, .35); }
+.rz-kuehl { background: rgba(110, 170, 230, .32); }
+.rz-gut { background: rgba(60, 180, 110, .40); }
+.rz-warm { background: rgba(240, 180, 40, .40); }
+.rz-heiss { background: rgba(235, 90, 60, .42); }
+.rz-nass { background: rgba(130, 110, 200, .38); }
+.rz-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; font-size: 12px; color: var(--ink-2); margin-top: 12px; }
+.rz-legend .rz { margin-right: 4px; }
+
+/* Schiffsvergleich */
+.cmp-card { overflow-x: auto; }
+.cmp { width: 100%; border-collapse: collapse; min-width: 480px; }
+.cmp th, .cmp td { padding: 10px 12px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+.cmp thead th { border-bottom: 0; }
+.cmp thead a { display: flex; flex-direction: column; gap: 8px; text-decoration: none; }
+.cmp thead img, .cmp thead .ship-ph { width: 100%; max-width: 320px; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 10px; }
+.cmp tbody th { font-weight: 400; color: var(--ink-2); font-size: 14px; width: 28%; }
+.cmp td.win { font-weight: 700; }

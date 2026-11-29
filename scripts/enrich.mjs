@@ -41,6 +41,32 @@ export async function addWeather(stops, cache) {
   return { fetched, failed };
 }
 
+// Wettervorhersage für Hafentage der kommenden 16 Tage (Open-Meteo, CC BY 4.0) – bei jedem Build frisch, nicht im Cache.
+// Gekennzeichnet mit fc: 1; ersetzt nie Archivdaten vergangener Tage.
+export async function addForecast(stops, today) {
+  const end = new Date(Date.parse(today + 'T12:00:00Z') + 15 * 86400000).toISOString().slice(0, 10);
+  let fetched = 0, failed = 0;
+  const started = Date.now();
+  for (const s of stops) {
+    if (s.lat == null || s.lng == null || s.type === 'Passage' || s.d < today || s.d > end || s.wx) continue;
+    if (failed >= 3 || Date.now() - started > 90000) break; // Dienst nicht erreichbar oder zu langsam: ohne Vorhersage weiter
+    const u = `https://api.open-meteo.com/v1/forecast?latitude=${s.lat}&longitude=${s.lng}&start_date=${s.d}&end_date=${s.d}`
+      + '&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,weather_code&timezone=auto';
+    try {
+      await new Promise((r) => setTimeout(r, 150));
+      const res = await fetch(u, { signal: AbortSignal.timeout(15000) });
+      const j = res.ok ? await res.json() : null;
+      const v = (k) => j?.daily?.[k]?.[0] ?? null;
+      if (v('temperature_2m_max') == null) { failed++; continue; }
+      s.wx = { hi: round(v('temperature_2m_max')), lo: round(v('temperature_2m_min')), rain: round(v('precipitation_sum')),
+        wind: Math.round(v('wind_speed_10m_max') ?? 0), code: v('weather_code'), fc: 1 };
+      if (s.tz == null && j.utc_offset_seconds != null) s.tz = Math.round((j.utc_offset_seconds / 3600) * 4) / 4;
+      fetched++;
+    } catch { failed++; }
+  }
+  return { fetched, failed };
+}
+
 async function fetchDay(lat, lng, d) {
   const u = `https://archive-api.open-meteo.com/v1/archive?latitude=${lat}&longitude=${lng}&start_date=${d}&end_date=${d}`
     + '&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,wind_speed_10m_max,weather_code&timezone=auto';

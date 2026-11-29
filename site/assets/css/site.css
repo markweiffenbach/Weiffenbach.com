@@ -741,3 +741,39 @@ body { background: var(--page); }
   .pub-liner { display: none; }
   .pub-anim .reveal { opacity: 1; transform: none; transition: none; }
 }
+a.pub-flag { text-decoration: none; color: inherit; }
+a.pub-flag:hover { background: var(--ctl-hover); }
+
+/* Jahresrückblick (privat) */
+.review { margin-top: 12px; }
+.review-years { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 14px; }
+.review-years .chip { font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 999px; border: 1px solid var(--ctl-line); background: var(--ctl-bg); color: var(--ctl-ink); cursor: pointer; }
+.review-years .chip.on { background: var(--solid); color: var(--solid-ink); border-color: transparent; }
+.review-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
+.review-kpis > div { padding: 12px 14px; border-radius: 12px; background: var(--ctl-bg); }
+.review-kpis b { display: block; font-size: 20px; font-weight: 600; }
+.review-kpis span { font-size: 12px; color: var(--ink-2); }
+.review-line { margin-top: 12px; font-size: 14px; color: var(--ink-2); }
+.review-line b { color: var(--ink); font-weight: 600; }
+.review-trips { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin-top: 14px; }
+.review-trip { display: flex; flex-direction: column; gap: 2px; text-align: left; font: inherit; color: inherit; cursor: pointer; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--ctl-line); background: var(--ctl-bg); }
+.review-trip:hover { background: var(--ctl-hover); }
+.review-trip span { font-size: 14px; color: var(--ink-2); }
+.review-trip small { font-size: 12px; color: var(--muted); }
+.review-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(110px, 1fr)); gap: 6px; margin-top: 14px; }
+.review-photos img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 8px; background: var(--ctl-bg); opacity: 0; transition: opacity .4s; }
+.review-photos img.ready { opacity: 1; }
+
+/* Packliste (privat, im Reiseplan) */
+.pack-groups { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 18px; }
+.pack-group { border: 0; padding: 0; margin: 0; }
+.pack-group legend { font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+.pack-group legend small { font-weight: 400; color: var(--muted); }
+.pack-item { display: flex; gap: 8px; align-items: flex-start; padding: 3px 0; font-size: 14px; cursor: pointer; }
+.pack-item input { margin-top: 3px; accent-color: var(--accent); }
+.pack-item input:checked + span { text-decoration: line-through; color: var(--muted); }
+.pack-actions { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 10px; }
+.pack-editor textarea { width: 100%; font: 13px/1.5 ui-monospace, monospace; padding: 10px; border-radius: 10px; border: 1px solid var(--ctl-line); background: var(--ctl-bg); color: var(--ink); }
+
+/* Wettervorhersage-Chip */
+.chip-info.fc { border-style: dashed; }

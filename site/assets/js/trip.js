@@ -2,6 +2,7 @@
 import { esc, fmt } from './charts.js';
 import { decryptBytes } from './crypto.js';
 import { entryHtml, fmtDay, fmtDate, flagEmoji, firstCallBadge, stopDetails, utc, kindIcon } from './diary.js';
+import { packHtml, bindPack } from './pack.js';
 
 const $ = (s) => document.querySelector(s);
 const DAY = 86400000;
@@ -66,6 +67,7 @@ export function openTrip(c) {
   panel.querySelectorAll('[data-ship]').forEach((b) => b.addEventListener('click', () => { closeTrip(); ctx.onShowShip(b.dataset.ship); }));
   panel.querySelectorAll('[data-port]').forEach((b) => b.addEventListener('click', () => { closeTrip(); ctx.onShowPort(b.dataset.port); }));
   panel.querySelectorAll('.thumb').forEach((t) => t.addEventListener('click', () => openLightbox(+t.dataset.index)));
+  bindPack(panel, c, ctx.countries || {});
 }
 
 export function closeTrip() {
@@ -207,6 +209,7 @@ function render(c) {
       </span>
     </div>
     ${infoHtml}
+    ${(c.planned || c.onboard) && document.documentElement.dataset.role !== 'friends' ? packHtml(c, ctx.countries || {}) : ''}
     ${shipHtml}
     ${travelHtml}
     ${extra('vor', 'Vorher an Land')}

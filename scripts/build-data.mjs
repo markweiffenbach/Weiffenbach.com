@@ -24,7 +24,7 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { webcrypto as crypto, createHash } from 'node:crypto';
 import { collectPhotos, collectLocalPhotos, encryptBytes, publicShipPhotos } from './photos.mjs';
-import { loadCache, saveCache, addWeather, addShipImages } from './enrich.mjs';
+import { loadCache, saveCache, addWeather, addForecast, addShipImages } from './enrich.mjs';
 import { buildPublic } from './public.mjs';
 import { addImo } from './opendata.mjs';
 import path from 'node:path';
@@ -461,6 +461,10 @@ async function build() {
   // Wetter und Zeitzone der vergangenen Hafentage
   const wx = await addWeather(stops, cache);
   console.log(`ℹ Wetter: ${wx.fetched} Tage neu abgefragt${wx.failed ? `, ${wx.failed} nicht verfügbar` : ''}.`);
+  if (!FROM_JSON) {
+    const fc = await addForecast(stops, new Date().toISOString().slice(0, 10));
+    if (fc.fetched || fc.failed) console.log(`ℹ Vorhersage: ${fc.fetched} Tage der nächsten 16 Tage${fc.failed ? `, ${fc.failed} nicht verfügbar` : ''}.`);
+  }
 
   // Länder-Kurzinfos (Währung, Sprache, Steckdose)
   const info = JSON.parse(await readFile(path.join(here, 'countryinfo.json'), 'utf8'));

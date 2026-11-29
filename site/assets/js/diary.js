@@ -59,7 +59,7 @@ export function stopDetails(s) {
   if (s.wx) {
     const [icon, text] = weather(s.wx.code);
     const rain = s.wx.rain >= 0.5 ? ` · ${num(s.wx.rain)} mm` : '';
-    out.push(`<span class="chip-info" title="${esc(`Wetter: ${text}, ${num(s.wx.hi)} °C / ${num(s.wx.lo)} °C, Wind bis ${s.wx.wind} km/h`)}">${icon} ${Math.round(s.wx.hi)}°/${Math.round(s.wx.lo)}°${rain}</span>`);
+    out.push(`<span class="chip-info${s.wx.fc ? ' fc' : ''}" title="${esc(`${s.wx.fc ? 'Vorhersage' : 'Wetter'}: ${text}, ${num(s.wx.hi)} °C / ${num(s.wx.lo)} °C, Wind bis ${s.wx.wind} km/h`)}">${icon} ${s.wx.fc ? '<small>Vorhersage</small> ' : ''}${Math.round(s.wx.hi)}°/${Math.round(s.wx.lo)}°${rain}</span>`);
   }
   return out.length ? `<span class="chips-info">${out.join('')}</span>` : '';
 }

@@ -5,6 +5,7 @@ import { initTripPanel, openTrip, setPhotoKey, photoURL } from './trip.js';
 import { initArchive, showArchive, filterArchive } from './archive.js';
 import { initShips, showShips } from './ships.js';
 import { seasOf } from './seas.js';
+import { renderReview } from './review.js';
 import { utc, entryHtml, fmtDay, stopDetails, kindIcon, flagEmoji } from './diary.js';
 
 const $ = (s) => document.querySelector(s);
@@ -162,6 +163,7 @@ function start(data, key) {
   renderNext();
   renderToday();
   renderMemory();
+  renderReview({ el: $('#review'), data: DATA, today: TODAY, onOpenTrip: (id) => openTrip(DATA.cruises[id]) });
   map = new TripMap('map', { onSelectCruise: selectCruise, onOpenTrip: (id) => openTrip(DATA.cruises[id]), onOpenPort: showPort });
   initTripPanel({
     cruises: DATA.cruises, countries: DATA.countries,
@@ -767,7 +769,7 @@ function extraFacts(m) {
       `${best.ship} ${year(best.start)}${best.newCountries.length ? ` · ${plural(best.newCountries.length, 'neues Land', 'neue Länder')}` : ''}`, `trip:${best.id}`]);
   }
   // Wetter an den Hafentagen
-  const wx = m.stops.filter((s) => s.wx && s.type === 'Hafen' && s.cruise);
+  const wx = m.stops.filter((s) => s.wx && !s.wx.fc && s.type === 'Hafen' && s.cruise); // ohne Vorhersagen
   if (wx.length) {
     const hot = wx.reduce((a, b) => (b.wx.hi > a.wx.hi ? b : a));
     const cold = wx.reduce((a, b) => (b.wx.hi < a.wx.hi ? b : a));
