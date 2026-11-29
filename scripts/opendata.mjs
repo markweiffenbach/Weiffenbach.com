@@ -37,8 +37,10 @@ const TYPES = {
 
 function sparql(lat, lng) {
   return `SELECT ?item ?label ?coord ?dist ?type ?links ?de ?en WHERE {
-  SERVICE wikibase:around { ?item wdt:P625 ?coord. bd:serviceParam wikibase:center "Point(${(+lng).toFixed(5)} ${(+lat).toFixed(5)})"^^geo:wktLiteral;
-    bd:serviceParam wikibase:radius "${RADIUS_KM}"; bd:serviceParam wikibase:distance ?dist. }
+  SERVICE wikibase:around { ?item wdt:P625 ?coord.
+    bd:serviceParam wikibase:center "Point(${(+lng).toFixed(5)} ${(+lat).toFixed(5)})"^^geo:wktLiteral.
+    bd:serviceParam wikibase:radius "${RADIUS_KM}".
+    bd:serviceParam wikibase:distance ?dist. }
   ?item wdt:P31 ?type. VALUES ?type { ${Object.keys(TYPES).map((q) => `wd:${q}`).join(' ')} }
   ?item wikibase:sitelinks ?links. FILTER(?links >= 2)
   OPTIONAL { ?de schema:about ?item; schema:isPartOf <https://de.wikipedia.org/>. }
