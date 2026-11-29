@@ -34,10 +34,18 @@
       if (Math.min(...xs) < -180) extra.push({ ...f, geometry: shift(f.geometry, 360) });
     }
     fc.features.push(...extra);
-    const landStyle = () => ({ color: css('--land-line'), weight: 0.6, fillColor: css('--land'), fillOpacity: 1 });
+    // Länder mit besuchten Häfen leicht in der Akzentfarbe einfärben (Mischung aus Land- und Akzentfarbe)
+    const visited = new Set(JSON.parse(document.getElementById('visited')?.textContent || '[]'));
+    const rgb = (c) => { const m = /^#?([0-9a-f]{6})$/i.exec(c.trim()); return m ? [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16)) : null; };
+    const mix = (a, b, k) => { const x = rgb(a), y = rgb(b); return x && y ? `rgb(${x.map((v, i) => Math.round(v + (y[i] - v) * k)).join(',')})` : b; };
+    const landStyle = (f) => {
+      const hit = visited.has(f?.id);
+      return { color: hit ? mix(css('--land-line'), css('--accent'), 0.45) : css('--land-line'), weight: hit ? 0.8 : 0.6,
+        fillColor: hit ? mix(css('--land'), css('--accent'), 0.32) : css('--land'), fillOpacity: 1 };
+    };
     const land = L.geoJSON(fc, { interactive: false, style: landStyle }).addTo(map).bringToBack();
     // Helles/dunkles Design kann nach dem Laden umschalten: Länder dann neu einfärben
-    new MutationObserver(() => land.setStyle(landStyle())).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    new MutationObserver(() => land.setStyle(landStyle)).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   });
   const pts = [];
   // Startseite: Häfen tauchen nacheinander von West nach Ost auf, sobald die Karte sichtbar ist
