@@ -34,9 +34,16 @@
       if (Math.min(...xs) < -180) extra.push({ ...f, geometry: shift(f.geometry, 360) });
     }
     fc.features.push(...extra);
-    L.geoJSON(fc, { interactive: false, style: { color: css('--land-line'), weight: 0.6, fillColor: css('--land'), fillOpacity: 1 } }).addTo(map).bringToBack();
+    const landStyle = () => ({ color: css('--land-line'), weight: 0.6, fillColor: css('--land'), fillOpacity: 1 });
+    const land = L.geoJSON(fc, { interactive: false, style: landStyle }).addTo(map).bringToBack();
+    // Helles/dunkles Design kann nach dem Laden umschalten: Länder dann neu einfärben
+    new MutationObserver(() => land.setStyle(landStyle())).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   });
   const pts = [];
+  // Startseite: Häfen tauchen nacheinander von West nach Ost auf, sobald die Karte sichtbar ist
+  const stagger = el.id === 'pub-map' && !matchMedia('(prefers-reduced-motion: reduce)').matches && 'IntersectionObserver' in window;
+  const order = new Map([...data].sort((a, b) => a.lo - b.lo).map((p, i) => [p, i]));
+  const popEls = [];
   for (const p of data) {
     const m = L.circleMarker([p.la, p.lo], p.cur
       ? { radius: 9, weight: 3, color: css('--ink'), fillColor: css('--accent'), fillOpacity: 1 }
@@ -48,6 +55,16 @@
     box.append(a, document.createElement('br'), Object.assign(document.createElement('small'), { textContent: p.c + (p.t ? ` · ${p.t} ${p.t === 1 ? 'Tipp' : 'Tipps'}` : '') }));
     m.bindPopup(box);
     pts.push([p.la, p.lo]);
+    const path = stagger && m.getElement();
+    if (path) { path.classList.add('pm-wait'); path.style.animationDelay = `${(order.get(p) / Math.max(1, data.length)) * 1.8 + 0.2}s`; popEls.push(path); }
+  }
+  if (popEls.length) {
+    const io = new IntersectionObserver((entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      io.disconnect();
+      for (const path of popEls) { path.classList.remove('pm-wait'); path.classList.add('pm-pop'); }
+    }, { threshold: 0.25 });
+    io.observe(el);
   }
   const maxZoom = +el.dataset.maxZoom || 4;
   if (pts.length === 1) map.setView(pts[0], Math.min(maxZoom, 6));
