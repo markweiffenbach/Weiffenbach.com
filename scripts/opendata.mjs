@@ -16,6 +16,7 @@ async function saveJSON(file, data) { await mkdir(path.dirname(file), { recursiv
 // ---------- Sehenswertes (OpenStreetMap) ----------
 const RADIUS = 3000; // Meter um den Hafen-Standort
 const SIGHTS_PER_BUILD = 40;
+const SIGHTS_BUDGET = 4 * 60000; // höchstens 4 Minuten pro Build, Rest beim nächsten Build
 const SIGHTS_MAX_AGE = 180 * DAY;
 const OVERPASS = 'https://overpass-api.de/api/interpreter';
 
@@ -37,7 +38,7 @@ const kindOf = (t) => { for (const [test, label] of KIND) if (test(t)) return ty
 function overpassQuery(lat, lng) {
   const a = `(around:${RADIUS},${lat},${lng})`;
   // Nur benannte Orte mit Wikidata-Verweis (Bekanntheit), Strände auch ohne
-  return `[out:json][timeout:40];(
+  return `[out:json][timeout:25];(
 nwr${a}["tourism"~"^(attraction|museum|gallery|viewpoint|zoo|aquarium|theme_park)$"]["name"]["wikidata"];
 nwr${a}["historic"~"^(castle|fort|palace|ruins|archaeological_site|monument|city_gate)$"]["name"]["wikidata"];
 nwr${a}["amenity"="place_of_worship"]["name"]["wikidata"]["wikipedia"];
@@ -78,8 +79,10 @@ export function parseSights(port, json) {
 export async function addSights(ports, cacheDir, { offline = false } = {}) {
   const file = path.join(cacheDir, 'sights.json');
   const cache = await loadJSON(file);
-  let fetched = 0, stop = false;
+  let fetched = 0, stop = false, errors = 0;
+  const started = Date.now();
   for (const p of ports) {
+    if (Date.now() - started > SIGHTS_BUDGET) stop = true;
     if (p.lat == null || p.lng == null) continue;
     const k = `${(+p.lat).toFixed(3)},${(+p.lng).toFixed(3)}`;
     const c = cache[k];
@@ -87,12 +90,14 @@ export async function addSights(ports, cacheDir, { offline = false } = {}) {
     if (stale && !offline && !stop && fetched < SIGHTS_PER_BUILD) {
       await sleep(1500); // Overpass-Nutzungsregeln: wenige, langsame Abfragen
       const res = await fetch(OVERPASS, { method: 'POST', headers: { ...UA, 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ data: overpassQuery(p.lat, p.lng) }), signal: AbortSignal.timeout(60000) }).catch(() => null);
-      if (res?.status === 429 || res?.status === 504) stop = true;
-      else if (res?.ok) {
-        const json = await res.json().catch(() => null);
-        if (json) { cache[k] = { t: Date.now(), s: parseSights(p, json) }; fetched++; }
-      } else if (res) cache[k] = { t: Date.now(), fail: 1, s: c?.s || [] };
+        body: new URLSearchParams({ data: overpassQuery(p.lat, p.lng) }), signal: AbortSignal.timeout(30000) }).catch(() => null);
+      const json = res?.ok ? await res.json().catch(() => null) : null;
+      if (json) { cache[k] = { t: Date.now(), s: parseSights(p, json) }; fetched++; errors = 0; }
+      else {
+        // Server ausgelastet oder Zeitüberschreitung: nach drei Fehlschlägen in Folge für diesen Build aufhören
+        if (res && res.status !== 429 && res.status < 500) cache[k] = { t: Date.now(), fail: 1, s: c?.s || [] };
+        if (++errors >= 3 || res?.status === 429) stop = true;
+      }
     }
     if (cache[k]?.s) p.sights = cache[k].s;
   }
@@ -144,11 +149,12 @@ export async function addImo(ships, cacheDir, { offline = false } = {}) {
   const file = path.join(cacheDir, 'imo.json');
   const cache = await loadJSON(file);
   let fetched = 0, missing = 0;
+  const started = Date.now();
   for (const [name, s] of Object.entries(ships)) {
     if (IMO_RE.test(s.imo || '')) continue;
     const k = `${name}|${s.built || ''}`;
     const c = cache[k];
-    if ((!c || (c.fail && Date.now() - c.t > 30 * DAY)) && !offline) {
+    if ((!c || (c.fail && Date.now() - c.t > 30 * DAY)) && !offline && Date.now() - started < 2 * 60000) {
       await sleep(300);
       const imo = await lookupImo(name, s.built);
       cache[k] = imo ? { imo, t: Date.now() } : { fail: 1, t: Date.now() };
