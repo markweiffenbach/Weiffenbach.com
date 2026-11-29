@@ -1,5 +1,5 @@
 // Offene Daten für die Hafen- und Schiffsseiten, beim Build abgerufen und dauerhaft zwischengespeichert:
-//   • Sehenswertes rund um den Hafen aus OpenStreetMap (Overpass-API; © OpenStreetMap-Mitwirkende, ODbL)
+//   • Sehenswertes rund um den Hafen aus Wikidata (Abfragedienst, CC0)
 //   • IMO-Nummern der Schiffe aus Wikidata (CC0) – für Links zur aktuellen Position
 // Besucher laden nichts davon bei Dritten nach.
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
@@ -13,69 +13,59 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 async function loadJSON(file) { return readFile(file, 'utf8').then(JSON.parse).catch(() => ({})); }
 async function saveJSON(file, data) { await mkdir(path.dirname(file), { recursive: true }); await writeFile(file, JSON.stringify(data)); }
 
-// ---------- Sehenswertes (OpenStreetMap) ----------
-const RADIUS = 3000; // Meter um den Hafen-Standort
-const SIGHTS_PER_BUILD = 40;
-const SIGHTS_BUDGET = 5 * 60000; // höchstens 4 Minuten pro Build, Rest beim nächsten Build
+// ---------- Sehenswertes (Wikidata) ----------
+// Orte mit Koordinaten im Umkreis des Hafens aus dem Wikidata-Abfragedienst (CC0). Bekanntheit = Zahl der
+// Wikipedia-Sprachversionen: so kommen Dom und Festung auf die Liste, nicht jede Kapelle.
+const RADIUS_KM = 3;
+const SIGHTS_PER_BUILD = 60;
+const SIGHTS_BUDGET = 5 * 60000; // höchstens 5 Minuten pro Build, Rest beim nächsten Build
 const SIGHTS_MAX_AGE = 180 * DAY;
-// Öffentliche Overpass-Server, der Reihe nach probiert (der Hauptserver ist oft ausgelastet)
-const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
+const WDQS = 'https://query.wikidata.org/sparql';
 
-const KIND = [
-  [(t) => t.tourism === 'museum' || t.tourism === 'gallery', 'Museum'],
-  [(t) => t.tourism === 'viewpoint', 'Aussichtspunkt'],
-  [(t) => t.tourism === 'zoo' || t.tourism === 'aquarium', (t) => (t.tourism === 'zoo' ? 'Zoo' : 'Aquarium')],
-  [(t) => t.tourism === 'theme_park', 'Freizeitpark'],
-  [(t) => t.natural === 'beach', 'Strand'],
-  [(t) => /^(castle|fort|palace)$/.test(t.historic || ''), (t) => ({ castle: 'Burg/Schloss', fort: 'Festung', palace: 'Palast' }[t.historic])],
-  [(t) => /^(ruins|archaeological_site)$/.test(t.historic || ''), 'Historische Stätte'],
-  [(t) => /^(monument|city_gate)$/.test(t.historic || ''), 'Denkmal'],
-  [(t) => t.amenity === 'place_of_worship', 'Gotteshaus'],
-  [(t) => t.leisure === 'park' || t.leisure === 'garden', 'Park/Garten'],
-  [(t) => t.tourism === 'attraction', 'Sehenswürdigkeit'],
-];
-const kindOf = (t) => { for (const [test, label] of KIND) if (test(t)) return typeof label === 'function' ? label(t) : label; return 'Sehenswürdigkeit'; };
+// Wikidata-Klasse → Bezeichnung (nur direkte „ist ein“-Angaben, Unterklassen wären zu teuer abzufragen)
+const TYPES = {
+  Q33506: 'Museum', Q207694: 'Museum', Q1007870: 'Museum', Q17431399: 'Museum', Q588140: 'Museum',
+  Q23413: 'Burg/Schloss', Q751876: 'Burg/Schloss', Q57821: 'Festung', Q1785071: 'Festung', Q16560: 'Palast',
+  Q16970: 'Kirche', Q2977: 'Kathedrale', Q56242215: 'Kathedrale', Q120560: 'Basilika', Q44613: 'Kloster',
+  Q32815: 'Moschee', Q44539: 'Tempel', Q5393308: 'Tempel', Q842402: 'Tempel', Q34627: 'Synagoge',
+  Q4989906: 'Denkmal', Q575759: 'Denkmal', Q1440300: 'Aussichtsturm', Q11303: 'Hochhaus', Q12518: 'Turm', Q39715: 'Leuchtturm',
+  Q839954: 'Historische Stätte', Q109607: 'Ruine', Q82117: 'Stadttor',
+  Q22698: 'Park', Q167346: 'Botanischer Garten', Q40080: 'Strand', Q43501: 'Zoo', Q2281788: 'Aquarium', Q194195: 'Freizeitpark',
+  Q174782: 'Platz', Q12280: 'Brücke', Q1076486: 'Sportstätte', Q24354: 'Theater', Q153562: 'Oper', Q11315: 'Markt',
+  Q570116: 'Sehenswürdigkeit', Q9259: 'Welterbe',
+};
 
-function overpassQuery(lat, lng) {
-  // Fester Ausschnitt statt Umkreissuche (deutlich schneller); auf RADIUS zugeschnitten wird danach in parseSights
-  const dLat = RADIUS / 111320, dLng = RADIUS / (111320 * Math.max(0.2, Math.cos((lat * Math.PI) / 180)));
-  const bbox = [lat - dLat, lng - dLng, lat + dLat, lng + dLng].map((x) => x.toFixed(4)).join(',');
-  // Nur Orte mit Wikidata-/Wikipedia-Verweis (Bekanntheit), benannte Strände auch ohne
-  return `[out:json][timeout:30][bbox:${bbox}];(
-nwr["tourism"~"^(attraction|museum|gallery|viewpoint|zoo|aquarium|theme_park)$"]["wikidata"];
-nwr["historic"~"^(castle|fort|palace|ruins|archaeological_site|monument|city_gate)$"]["wikidata"];
-nwr["amenity"="place_of_worship"]["wikipedia"];
-nwr["leisure"~"^(park|garden)$"]["wikipedia"];
-nwr["natural"="beach"]["name"];
-);out center tags 150;`;
+function sparql(lat, lng) {
+  return `SELECT ?item ?label ?coord ?dist ?type ?links ?de ?en WHERE {
+  SERVICE wikibase:around { ?item wdt:P625 ?coord. bd:serviceParam wikibase:center "Point(${(+lng).toFixed(5)} ${(+lat).toFixed(5)})"^^geo:wktLiteral;
+    bd:serviceParam wikibase:radius "${RADIUS_KM}"; bd:serviceParam wikibase:distance ?dist. }
+  ?item wdt:P31 ?type. VALUES ?type { ${Object.keys(TYPES).map((q) => `wd:${q}`).join(' ')} }
+  ?item wikibase:sitelinks ?links. FILTER(?links >= 2)
+  OPTIONAL { ?de schema:about ?item; schema:isPartOf <https://de.wikipedia.org/>. }
+  OPTIONAL { ?en schema:about ?item; schema:isPartOf <https://en.wikipedia.org/>. }
+  SERVICE wikibase:label { bd:serviceParam wikibase:language "de,en,mul". ?item rdfs:label ?label. }
+} ORDER BY DESC(?links) LIMIT 60`;
 }
 
-function distM(a, b) {
-  const R = 6371000, rad = Math.PI / 180;
-  const dLat = (b.lat - a.lat) * rad, dLng = (b.lng - a.lng) * rad;
-  const h = Math.sin(dLat / 2) ** 2 + Math.cos(a.lat * rad) * Math.cos(b.lat * rad) * Math.sin(dLng / 2) ** 2;
-  return 2 * R * Math.asin(Math.sqrt(h));
-}
-
-export function parseSights(port, json) {
-  const seen = new Set();
-  const out = [];
-  for (const e of json?.elements || []) {
-    const t = e.tags || {};
-    const lat = e.lat ?? e.center?.lat, lng = e.lon ?? e.center?.lon;
-    const name = t['name:de'] || t['name:en'] || t.name;
-    if (lat == null || !name) continue;
-    const key = t.wikidata || squash(name);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    const wp = /^([a-z-]{2,12}):(.+)$/.exec(t.wikipedia || '');
-    out.push({
-      n: name.slice(0, 80), k: kindOf(t), m: Math.round(distM(port, { lat, lng })), la: +lat.toFixed(5), lo: +lng.toFixed(5),
-      w: wp ? `https://${wp[1]}.wikipedia.org/wiki/${encodeURIComponent(wp[2].replace(/ /g, '_'))}` : '',
-      o: `https://www.openstreetmap.org/${e.type}/${e.id}`,
+/** Aus der SPARQL-Antwort die 10 bekanntesten Orte (nach Wikipedia-Sprachversionen), nach Entfernung sortiert. */
+export function parseSights(json) {
+  const byItem = new Map();
+  for (const b of json?.results?.bindings || []) {
+    const id = /Q\d+$/.exec(b.item?.value || '')?.[0];
+    const m = /^Point\(([-\d.]+) ([-\d.]+)\)$/.exec(b.coord?.value || '');
+    const name = b.label?.value || '';
+    if (!id || !m || !name || /^Q\d+$/.test(name)) continue; // ohne deutsches/englisches Label überspringen
+    const type = /Q\d+$/.exec(b.type?.value || '')?.[0];
+    const prev = byItem.get(id);
+    if (prev) { if (prev.k === 'Sehenswürdigkeit' && TYPES[type]) prev.k = TYPES[type]; continue; }
+    byItem.set(id, {
+      n: name.slice(0, 80), k: TYPES[type] || 'Sehenswürdigkeit', m: Math.round(parseFloat(b.dist?.value || '0') * 1000),
+      la: +(+m[2]).toFixed(5), lo: +(+m[1]).toFixed(5), links: +b.links?.value || 0,
+      w: b.de?.value || b.en?.value || '', o: `https://www.wikidata.org/wiki/${id}`,
     });
   }
-  return out.filter((x) => x.m <= RADIUS).sort((a, b) => a.m - b.m).slice(0, 10);
+  return [...byItem.values()].sort((a, b) => b.links - a.links).slice(0, 10)
+    .map(({ links, ...x }) => x).sort((a, b) => a.m - b.m);
 }
 
 /** Ergänzt p.sights = [{ n, k, m, la, lo, w, o }] (höchstens 10, nach Entfernung). */
@@ -83,34 +73,22 @@ export async function addSights(ports, cacheDir, { offline = false } = {}) {
   const file = path.join(cacheDir, 'sights.json');
   const cache = await loadJSON(file);
   let fetched = 0, stop = false, errors = 0;
-  const started = Date.now(), codes = {}, bad = {};
-  const ask = async (url, body) => {
-    const res = await fetch(url, { method: 'POST', headers: { ...UA, Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
-      body, signal: AbortSignal.timeout(45000) }).catch((e) => ({ ok: false, status: e?.name === 'TimeoutError' ? 'Zeit' : 'Netz' }));
-    const json = res.ok ? await res.json().catch(() => null) : null;
-    const code = `${new URL(url).hostname.split('.').slice(-3, -1).join('.')} ${json ? 'ok' : res.status}`;
-    codes[code] = (codes[code] || 0) + 1;
-    return { json, status: res.status };
-  };
+  const started = Date.now(), codes = {};
   for (const p of ports) {
     if (Date.now() - started > SIGHTS_BUDGET) stop = true;
     if (p.lat == null || p.lng == null) continue;
-    const k = `${(+p.lat).toFixed(3)},${(+p.lng).toFixed(3)}`;
+    const k = `wd|${(+p.lat).toFixed(3)},${(+p.lng).toFixed(3)}`;
     const c = cache[k];
-    const stale = !c || Date.now() - (c.t || 0) > (c.fail ? 7 * DAY : SIGHTS_MAX_AGE);
-    if (stale && !offline && !stop && fetched < SIGHTS_PER_BUILD) {
-      const body = new URLSearchParams({ data: overpassQuery(p.lat, p.lng) });
-      let json = null;
-      for (const url of OVERPASS) {
-        if (bad[url] >= 2) continue; // zweimal versagt: für diesen Build überspringen
-        await sleep(1500); // Overpass-Nutzungsregeln: wenige, langsame Abfragen
-        ({ json } = await ask(url, body));
-        if (json) break;
-        bad[url] = (bad[url] || 0) + 1;
-      }
-      if (json) { cache[k] = { t: Date.now(), s: parseSights(p, json) }; fetched++; errors = 0; }
-      // Kein Server erreichbar: nach drei Häfen in Folge für diesen Build aufhören (nichts zwischenspeichern, nächster Build versucht es neu)
-      else if (++errors >= 3) stop = true;
+    if ((!c || Date.now() - (c.t || 0) > SIGHTS_MAX_AGE) && !offline && !stop && fetched < SIGHTS_PER_BUILD) {
+      await sleep(1000); // Wikidata-Abfragedienst schonen
+      const res = await fetch(`${WDQS}?${new URLSearchParams({ query: sparql(p.lat, p.lng), format: 'json' })}`,
+        { headers: { ...UA, Accept: 'application/sparql-results+json' }, signal: AbortSignal.timeout(45000) })
+        .catch((e) => ({ ok: false, status: e?.name === 'TimeoutError' ? 'Zeit' : 'Netz' }));
+      const json = res.ok ? await res.json().catch(() => null) : null;
+      const code = json ? 'ok' : res.status;
+      codes[code] = (codes[code] || 0) + 1;
+      if (json) { cache[k] = { t: Date.now(), s: parseSights(json) }; fetched++; errors = 0; }
+      else if (++errors >= 3 || res.status === 429) stop = true; // nichts zwischenspeichern, nächster Build versucht es neu
     }
     if (cache[k]?.s) p.sights = cache[k].s;
   }
