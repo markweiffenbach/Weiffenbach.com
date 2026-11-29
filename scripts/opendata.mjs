@@ -18,7 +18,8 @@ const RADIUS = 3000; // Meter um den Hafen-Standort
 const SIGHTS_PER_BUILD = 40;
 const SIGHTS_BUDGET = 4 * 60000; // höchstens 4 Minuten pro Build, Rest beim nächsten Build
 const SIGHTS_MAX_AGE = 180 * DAY;
-const OVERPASS = 'https://overpass-api.de/api/interpreter';
+// Öffentliche Overpass-Server, der Reihe nach probiert (der Hauptserver ist oft ausgelastet)
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
 
 const KIND = [
   [(t) => t.tourism === 'museum' || t.tourism === 'gallery', 'Museum'],
@@ -80,7 +81,15 @@ export async function addSights(ports, cacheDir, { offline = false } = {}) {
   const file = path.join(cacheDir, 'sights.json');
   const cache = await loadJSON(file);
   let fetched = 0, stop = false, errors = 0;
-  const started = Date.now();
+  const started = Date.now(), codes = {}, bad = {};
+  const ask = async (url, body) => {
+    const res = await fetch(url, { method: 'POST', headers: { ...UA, Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
+      body, signal: AbortSignal.timeout(30000) }).catch((e) => ({ ok: false, status: e?.name === 'TimeoutError' ? 'Zeit' : 'Netz' }));
+    const json = res.ok ? await res.json().catch(() => null) : null;
+    const code = `${new URL(url).hostname.split('.').slice(-3, -1).join('.')} ${json ? 'ok' : res.status}`;
+    codes[code] = (codes[code] || 0) + 1;
+    return { json, status: res.status };
+  };
   for (const p of ports) {
     if (Date.now() - started > SIGHTS_BUDGET) stop = true;
     if (p.lat == null || p.lng == null) continue;
@@ -88,21 +97,24 @@ export async function addSights(ports, cacheDir, { offline = false } = {}) {
     const c = cache[k];
     const stale = !c || Date.now() - (c.t || 0) > (c.fail ? 7 * DAY : SIGHTS_MAX_AGE);
     if (stale && !offline && !stop && fetched < SIGHTS_PER_BUILD) {
-      await sleep(1500); // Overpass-Nutzungsregeln: wenige, langsame Abfragen
-      const res = await fetch(OVERPASS, { method: 'POST', headers: { ...UA, 'Content-Type': 'application/x-www-form-urlencoded' },
-        body: new URLSearchParams({ data: overpassQuery(p.lat, p.lng) }), signal: AbortSignal.timeout(30000) }).catch(() => null);
-      const json = res?.ok ? await res.json().catch(() => null) : null;
-      if (json) { cache[k] = { t: Date.now(), s: parseSights(p, json) }; fetched++; errors = 0; }
-      else {
-        // Server ausgelastet oder Zeitüberschreitung: nach drei Fehlschlägen in Folge für diesen Build aufhören
-        if (res && res.status !== 429 && res.status < 500) cache[k] = { t: Date.now(), fail: 1, s: c?.s || [] };
-        if (++errors >= 3 || res?.status === 429) stop = true;
+      const body = new URLSearchParams({ data: overpassQuery(p.lat, p.lng) });
+      let json = null;
+      for (const url of OVERPASS) {
+        if (bad[url] >= 2) continue; // zweimal versagt: für diesen Build überspringen
+        await sleep(1500); // Overpass-Nutzungsregeln: wenige, langsame Abfragen
+        ({ json } = await ask(url, body));
+        if (json) break;
+        bad[url] = (bad[url] || 0) + 1;
       }
+      if (json) { cache[k] = { t: Date.now(), s: parseSights(p, json) }; fetched++; errors = 0; }
+      // Kein Server erreichbar: nach drei Häfen in Folge für diesen Build aufhören (nichts zwischenspeichern, nächster Build versucht es neu)
+      else if (++errors >= 3) stop = true;
     }
     if (cache[k]?.s) p.sights = cache[k].s;
   }
   await saveJSON(file, cache);
-  return { fetched, have: ports.filter((p) => p.sights).length, limited: stop };
+  return { fetched, have: ports.filter((p) => p.sights).length, limited: stop,
+    codes: Object.entries(codes).map(([c, n]) => `${c}×${n}`).join(', ') };
 }
 
 // ---------- IMO-Nummern (Wikidata) ----------
@@ -126,8 +138,13 @@ async function wdJSON(params) {
 
 // Kandidaten mit gleichem Namen und IMO-Nummer; bei mehreren gewinnt das Baujahr, sonst das jüngste Schiff
 async function lookupImo(name, built) {
-  const found = await wdJSON({ action: 'wbsearchentities', search: name, language: 'de', uselang: 'de', type: 'item', limit: '10' });
-  const ids = (found?.search || []).map((s) => s.id);
+  // Volltextsuche nur unter Objekten mit IMO-Nummer (P458), ergänzt um die normale Namenssuche
+  const [hits, found] = await Promise.all([
+    wdJSON({ action: 'query', list: 'search', srsearch: `${name} haswbstatement:P458`, srnamespace: '0', srlimit: '10' }),
+    wdJSON({ action: 'wbsearchentities', search: name, language: 'de', uselang: 'de', type: 'item', limit: '10' }),
+  ]);
+  const ids = [...new Set([...(hits?.query?.search || []).map((s) => s.title), ...(found?.search || []).map((s) => s.id)])]
+    .filter((id) => /^Q\d+$/.test(id)).slice(0, 50);
   if (!ids.length) return null;
   const ents = await wdJSON({ action: 'wbgetentities', ids: ids.join('|'), props: 'claims|labels|aliases' });
   const want = squash(name);
@@ -152,9 +169,11 @@ export async function addImo(ships, cacheDir, { offline = false } = {}) {
   const started = Date.now();
   for (const [name, s] of Object.entries(ships)) {
     if (IMO_RE.test(s.imo || '')) continue;
-    const k = `${name}|${s.built || ''}`;
+    const k = `v2|${name}|${s.built || ''}`;
+    const old = cache[`${name}|${s.built || ''}`];
+    if (old?.imo && !cache[k]) cache[k] = old; // Treffer der alten Suche behalten
     const c = cache[k];
-    if ((!c || (c.fail && Date.now() - c.t > 30 * DAY)) && !offline && Date.now() - started < 2 * 60000) {
+    if ((!c || (c.fail && Date.now() - c.t > 30 * DAY)) && !offline && Date.now() - started < 3 * 60000) {
       await sleep(300);
       const imo = await lookupImo(name, s.built);
       cache[k] = imo ? { imo, t: Date.now() } : { fail: 1, t: Date.now() };
