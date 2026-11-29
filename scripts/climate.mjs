@@ -39,16 +39,18 @@ async function fetchClimate(p) {
 export async function addClimate(ports, cacheDir, { offline = false } = {}) {
   const file = path.join(cacheDir, 'climate.json');
   const cache = await readFile(file, 'utf8').then(JSON.parse).catch(() => ({}));
-  let fetched = 0, limited = false;
+  let fetched = 0, limited = false, errors = 0;
+  const started = Date.now();
   for (const p of ports) {
+    if (Date.now() - started > 5 * 60000) limited = true; // höchstens 5 Minuten pro Build
     if (p.lat == null || p.lng == null) continue;
     const k = keyOf(p);
     if (!cache[k] && !offline && !limited && fetched < NEW_PER_BUILD) {
       // Open-Meteo zählt 5 Jahre Tageswerte als viele Einzelabfragen (Grenze 600 pro Minute) – daher langsam
       await new Promise((r) => setTimeout(r, 4500));
       const c = await fetchClimate(p);
-      if (c.error === 'limit') limited = true;
-      else if (!c.error) { cache[k] = c; fetched++; }
+      if (c.error === 'limit' || (c.error && ++errors >= 3)) limited = true;
+      else if (!c.error) { cache[k] = c; fetched++; errors = 0; }
     }
     if (cache[k]) p.climate = cache[k];
   }
