@@ -23,7 +23,7 @@
 
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { webcrypto as crypto, createHash } from 'node:crypto';
-import { collectPhotos, collectLocalPhotos, encryptBytes, publicShipPhotos } from './photos.mjs';
+import { collectPhotos, collectLocalPhotos, encryptBytes, publicShipPhotos, publicPortPhotos } from './photos.mjs';
 import { loadCache, saveCache, addWeather, addForecast, addShipImages } from './enrich.mjs';
 import { buildPublic } from './public.mjs';
 import { addImo } from './opendata.mjs';
@@ -509,11 +509,15 @@ const shipsRaw = structuredClone(data.ships);
 // Öffentlicher Hafen- und Schiffsführer (ohne Anmeldung, streng gefiltert)
 {
   const own = await publicShipPhotos(warn);
-  const pub = await buildPublic({ data, ships: shipsRaw, outDir: OUT, cacheDir: CACHE_DIR, today: TODAY, offline: !!FROM_JSON, own });
+  const ownPorts = await publicPortPhotos(warn);
+  const pub = await buildPublic({ data, ships: shipsRaw, outDir: OUT, cacheDir: CACHE_DIR, today: TODAY, offline: !!FROM_JSON, own, ownPorts });
   console.log(`ℹ Öffentlich: ${pub.ports} Häfen, ${pub.ships} Schiffe (${pub.ownPhotos} mit eigenem, ${pub.photos} mit gemeinfreiem Foto), ${pub.tips} freigegebene Tipps, ${pub.pages} Seiten.`);
   console.log(`ℹ Sehenswertes: ${pub.sights.have} von ${pub.ports} Häfen (${pub.sights.fetched} neu abgefragt${pub.sights.limited ? ', abgebrochen' : ''}${pub.sights.codes ? `; Antworten: ${pub.sights.codes}` : ''}).`);
   console.log(`ℹ Klima: ${pub.climate.have} von ${pub.ports} Häfen (${pub.climate.fetched} neu abgefragt${pub.climate.limited ? ', Open-Meteo-Limit erreicht' : ''}).`);
   if (pub.ownFailed) warn(`${pub.ownFailed} eigene Schiffsfotos konnten nicht ohne Metadaten gespeichert werden (nur JPEG und PNG) und werden nicht gezeigt.`);
+  console.log(`ℹ Hafenfotos: ${pub.portPhotos} eigene.`);
+  if (pub.portFailed) warn(`${pub.portFailed} eigene Hafenfotos konnten nicht ohne Metadaten gespeichert werden (nur JPEG und PNG) und werden nicht gezeigt.`);
+  if (pub.portUnused) warn(`${pub.portUnused} eigene Hafenfotos passen zu keinem Hafen vergangener Reisen (Dateiname = Hafenname).`);
   if (pub.ownUnused) warn(`${pub.ownUnused} eigene Schiffsfotos passen zu keinem Schiff vergangener Reisen (Dateiname = Schiffsname).`);
 }
 // Kennung des Schlüssels für Foto-Dateinamen und Cache (verrät nichts über das Passwort)

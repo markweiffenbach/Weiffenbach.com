@@ -1,6 +1,12 @@
 // Hafen-Archiv: alle Häfen mit unseren Besuchen, Reisetagebuch, Tipps und weiterführenden Links (Ansicht #hafen).
 import { esc, fmt } from './charts.js';
 import { entryHtml, fmtDate, flagEmoji, linkHtml, firstCallBadge, stopDetails, utc } from './diary.js';
+import { photoURL } from './trip.js';
+
+// Vorschaubilder (verschlüsselt) erst laden, wenn ein Hafen aufgeklappt ist
+function loadThumbs(root) {
+  root.querySelectorAll('img[data-photo]:not([src])').forEach((img) => photoURL(img.dataset.photo).then((u) => { img.src = u; img.classList.add('ready'); }).catch(() => img.remove()));
+}
 
 const $ = (s) => document.querySelector(s);
 const plural = (n, one, many) => `${fmt.format(n)} ${n === 1 ? one : many}`;
@@ -129,6 +135,7 @@ function render() {
   // Bei wenigen Treffern gleich aufklappen
   const open = ui.q && list.length <= 3;
   $('#a-list').innerHTML = list.map((p) => summaryHtml(p, open)).join('') || '<p class="empty">Kein passender Hafen.</p>';
+  loadThumbs($('#a-list'));
 }
 
 function summaryHtml(p, open) {
@@ -157,7 +164,7 @@ function onToggle(e) {
   if (!d.matches?.('details.arch-port')) return;
   const p = places.find((x) => x.port === d.dataset.port);
   const body = d.querySelector('.arch-body');
-  if (d.open && p && !body.innerHTML.trim()) body.innerHTML = bodyHtml(p);
+  if (d.open && p && !body.innerHTML.trim()) { body.innerHTML = bodyHtml(p); loadThumbs(body); }
   const hash = d.open ? `#hafen/${encodeURIComponent(p.port)}` : '#hafen';
   if (location.hash !== hash) history.replaceState(null, '', hash);
 }
@@ -191,8 +198,17 @@ function bodyHtml(p) {
     [`https://www.google.com/maps/search/?api=1&query=${geo}`, 'Google Maps'],
     [`https://www.getyourguide.de/s/?q=${q}`, 'Ausflüge (GetYourGuide)'],
   ];
+  // Alle eigenen Fotos dieses Hafens über alle Reisen (neueste zuerst), Klick öffnet die Reise
+  const photos = ctx.data.cruises.flatMap((c) => (c.photos || []).filter((ph) => ph.port === p.port).map((ph) => ({ ph, c })))
+    .sort((a, b) => (b.ph.d + b.ph.time).localeCompare(a.ph.d + a.ph.time));
+  const years = [...new Set(photos.map(({ ph }) => ph.d.slice(0, 4)))];
+  const photoHtml = photos.length ? `<h4 class="arch-h">Unsere Fotos <small>· ${plural(photos.length, 'Foto', 'Fotos')}${years.length > 1 ? ` aus ${years.length} Jahren` : ''}</small></h4>
+    <div class="arch-photos">${photos.slice(0, 48).map(({ ph, c }) => `<button type="button" class="arch-photo" data-trip="${c.id}" title="${esc(`${fmtDate(ph.d)} · ${c.ship}`)}">
+      <img data-photo="${esc(ph.t)}" alt="" loading="lazy"><span>${ph.d.slice(0, 4)}</span></button>`).join('')}</div>
+    ${photos.length > 48 ? `<p class="arch-none">… und ${fmt.format(photos.length - 48)} weitere in den Reisen.</p>` : ''}` : '';
   return `
     ${countryHtml(p)}
+    ${photoHtml}
     ${visits ? `<ol class="arch-visits">${visits}</ol>` : ''}
     ${missed ? `<h4 class="arch-h">Nicht angelaufen</h4><ol class="arch-visits">${missed}</ol>` : ''}
     <div class="arch-links">

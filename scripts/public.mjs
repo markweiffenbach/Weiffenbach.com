@@ -9,6 +9,7 @@ import path from 'node:path';
 import { createHash } from 'node:crypto';
 import { addClimate, timeZoneText, distanceKm } from './climate.mjs';
 import { addSights, positionLinks } from './opendata.mjs';
+import { buildEnglish } from './public-en.mjs';
 import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -103,12 +104,28 @@ async function download(url, file) {
 const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return 'Quelle'; } };
 
 // Eigenes Foto aus Drive „Schiffsbilder öffentlich“: Dateiname = Schiffsname (Leer-/Sonderzeichen egal, Ziffern am Ende erlaubt)
-function ownPhotoFor(ship, own) {
-  const want = squash(ship.name);
+function ownPhotoFor(item, own) {
+  // Name mit und ohne Klammerzusatz, z. B. „Benoa (Bali)“ passt auf Benoa_Bali.jpg und Benoa.jpg
+  const wants = [...new Set([squash(item.name), squash(item.name.replace(/\s*\(.*?\)/g, ''))])].filter(Boolean);
   return own.find((o) => {
     const base = squash(o.name.replace(/\.[^.]+$/, ''));
-    return base === want || (base.startsWith(want) && /^\d+$/.test(base.slice(want.length)));
+    return wants.some((want) => base === want || (base.startsWith(want) && /^\d+$/.test(base.slice(want.length))));
   }) || null;
+}
+
+// Eigenes Hafenfoto (Drive „Hafenbilder öffentlich“), Metadaten schon beim Laden entfernt
+async function portPhoto(port, cache, dir, own) {
+  const mine = ownPhotoFor(port, own);
+  if (!mine) return null;
+  const key = `port|${mine.id}|${mine.rev}`;
+  if (cache[key]?.file) { try { await access(path.join(dir, cache[key].file)); return cache[key]; } catch { /* neu laden */ } }
+  const img = await mine.load();
+  if (!img) { mine.failed = true; return null; }
+  const name = `${port.slug}-eigen.${img.ext}`;
+  await mkdir(dir, { recursive: true });
+  await writeFile(path.join(dir, name), img.bytes);
+  cache[key] = { own: true, file: name };
+  return cache[key];
 }
 
 // Reihenfolge: „kein“ in Spalte „Bild öffentlich“, sonst eigenes Foto, sonst Spalte „Bild öffentlich“ (File:… aus Commons,
@@ -159,9 +176,15 @@ async function shipPhoto(ship, cache, dir, offline, own = []) {
 
 // ---------- Seitenrahmen ----------
 const OG_IMAGE = `${SITE}/assets/img/og.jpg`;
-function page({ title, desc, canonical, body, head = '', image = '' }) {
+// schema.org: Brotkrümel und Orte (Google zeigt sie im Suchergebnis)
+const crumbsLd = (items) => ({ '@type': 'BreadcrumbList', itemListElement: items.map(([name, url], i) => ({ '@type': 'ListItem', position: i + 1, name, item: `${SITE}${url}` })) });
+const graph = (...nodes) => ({ '@context': 'https://schema.org', '@graph': nodes });
+// Seitenrahmen deutsch/englisch; alt = Pfad der Seite in der anderen Sprache (für hreflang und den Sprachumschalter)
+export function page({ title, desc, canonical, body, head = '', image = '', ld = null, lang = 'de', alt = '' }) {
+  const en = lang === 'en';
+  const deUrl = en ? alt : canonical, enUrl = en ? canonical : alt;
   return `<!doctype html>
-<html lang="de">
+<html lang="${en ? 'en' : 'de'}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -170,7 +193,8 @@ function page({ title, desc, canonical, body, head = '', image = '' }) {
 <link rel="canonical" href="${SITE}${canonical}">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Häfen &amp; Schiffe">
-<meta property="og:locale" content="de_DE">
+<meta property="og:locale" content="${en ? 'en_US' : 'de_DE'}">
+${deUrl && enUrl ? `<link rel="alternate" hreflang="de" href="${SITE}${deUrl}"><link rel="alternate" hreflang="en" href="${SITE}${enUrl}"><link rel="alternate" hreflang="x-default" href="${SITE}${deUrl}">` : ''}
 <meta property="og:url" content="${SITE}${canonical}">
 <meta property="og:title" content="${esc(title)}">
 <meta property="og:description" content="${esc(desc)}">
@@ -181,20 +205,26 @@ function page({ title, desc, canonical, body, head = '', image = '' }) {
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="apple-touch-icon" href="/assets/img/icon-180.png">
 <link rel="stylesheet" href="/assets/css/public.css">
+${ld ? `<script type="application/ld+json">${JSON.stringify(ld).replace(/</g, '\\u003c')}</script>` : ''}
 ${head}
 </head>
 <body>
 <header class="top"><div class="wrap top-bar">
-  <a class="brand" href="/"><span class="brand-mark" aria-hidden="true">⚓</span><span><span class="brand-title">Häfen &amp; Schiffe</span><span class="brand-sub">Landgang auf eigene Faust</span></span></a>
-  <nav class="top-nav"><a href="/haefen/">Häfen</a><a href="/laender/">Länder</a><a href="/schiffe/">Schiffe</a><a href="/#anmelden" class="login">Anmelden</a></nav>
+  ${en ? `<a class="brand" href="/en/"><span class="brand-mark" aria-hidden="true">⚓</span><span><span class="brand-title">Ports &amp; Ships</span><span class="brand-sub">Shore days on your own</span></span></a>
+  <nav class="top-nav"><a href="/en/ports/">Ports</a><a href="/en/countries/">Countries</a><a href="/en/ships/">Ships</a><a href="${alt || '/'}" lang="de" hreflang="de">Deutsch</a></nav>`
+  : `<a class="brand" href="/"><span class="brand-mark" aria-hidden="true">⚓</span><span><span class="brand-title">Häfen &amp; Schiffe</span><span class="brand-sub">Landgang auf eigene Faust</span></span></a>
+  <nav class="top-nav"><a href="/suche/" aria-label="Suche">🔍</a><a href="/haefen/">Häfen</a><a href="/laender/">Länder</a><a href="/schiffe/">Schiffe</a><a href="${alt || '/en/'}" lang="en" hreflang="en">EN</a><a href="/#anmelden" class="login">Anmelden</a></nav>`}
 </div></header>
 <main class="wrap">
 ${body}
 </main>
 <footer class="foot wrap">
-  <p>Persönliche Erfahrungen von Kreuzfahrten, ohne Gewähr. Preise, Öffnungszeiten und Wege ändern sich – vor Ort prüfen.</p>
+  ${en ? `<p>Personal cruise experiences, without guarantee. Prices, opening hours and routes change – check locally.</p>
+  <p>Countries: Natural Earth (public domain) · Climate and time zones: <a href="https://open-meteo.com/" rel="noopener" target="_blank">Open-Meteo</a> (CC BY 4.0) · Sights and IMO numbers: Wikidata (CC0) · Ship photos: own pictures or public-domain images (Wikimedia Commons, Openverse), credit below each image</p>
+  <p><a href="/impressum/" hreflang="de">Legal notice (German)</a> · <a href="/datenschutz/" hreflang="de">Privacy policy (German)</a></p>`
+  : `<p>Persönliche Erfahrungen von Kreuzfahrten, ohne Gewähr. Preise, Öffnungszeiten und Wege ändern sich – vor Ort prüfen.</p>
   <p>Länder: Natural Earth (gemeinfrei) · Klima und Zeitzonen: <a href="https://open-meteo.com/" rel="noopener" target="_blank">Open-Meteo</a> (CC BY 4.0) · Sehenswertes und IMO-Nummern: Wikidata (CC0) · Schiffsfotos: eigene Aufnahmen oder gemeinfreie Bilder (Wikimedia Commons, Openverse), Nachweis am Bild</p>
-  <p><a href="/impressum/">Impressum</a> · <a href="/datenschutz/">Datenschutz</a></p>
+  <p><a href="/impressum/">Impressum</a> · <a href="/datenschutz/">Datenschutz</a></p>`}
 </footer>
 </body>
 </html>
@@ -205,7 +235,7 @@ ${body}
  * Schreibt die öffentlichen Seiten nach outDir. data: Ergebnis von build() (vor dem Verschlüsseln),
  * ships: Schiffsdaten mit Bild-Vorgabe (imgSrc), today: JJJJ-MM-TT.
  */
-export async function buildPublic({ data, ships, outDir, cacheDir, today, offline = false, own = [] }) {
+export async function buildPublic({ data, ships, outDir, cacheDir, today, offline = false, own = [], ownPorts = [] }) {
   const countryInfo = JSON.parse(await readFile(path.join(HERE, 'countryinfo.json'), 'utf8'));
   const past = new Set(data.cruises.filter((c) => c.end < today).map((c) => c.id));
 
@@ -253,6 +283,12 @@ export async function buildPublic({ data, ships, outDir, cacheDir, today, offlin
 
   const portList = [...ports.values()].sort((a, b) => a.name.localeCompare(b.name, 'de'));
   const countries = new Set(portList.map((p) => p.country));
+  // Eigene Hafenfotos
+  const portPhotoDir = path.join(cacheDir, 'public-ports');
+  let portPhotos = 0;
+  for (const p of portList) { p.photo = await portPhoto(p, photoCache, portPhotoDir, ownPorts); if (p.photo) portPhotos++; }
+  const portUnused = ownPorts.filter((o) => !portList.some((p) => ownPhotoFor(p, [o]))).length;
+  await writeFile(cacheFile, JSON.stringify(photoCache, null, 1));
   const climate = await addClimate(portList, cacheDir, { offline });
   // Reisezeit je Monat aus Ø Höchsttemperatur und Regentagen; „gut“ = angenehm oder warm, nicht regnerisch
   const RZ = { kalt: 'kalt', kuehl: 'kühl', gut: 'gut', warm: 'warm', heiss: 'heiß', nass: 'nass' };
@@ -279,7 +315,11 @@ export async function buildPublic({ data, ships, outDir, cacheDir, today, offlin
   const lands = new Map();
   for (const p of portList) {
     let c = lands.get(p.country);
-    if (!c) { c = { name: p.country, a2: p.a2, k: p.k, n: (data.countries[p.country] || {}).n || '', slug: slug(p.country), ports: [] }; lands.set(p.country, c); }
+    if (!c) {
+      const enName = (() => { try { return /^[A-Z]{2}$/.test(p.a2) ? new Intl.DisplayNames(['en'], { type: 'region' }).of(p.a2) : p.country; } catch { return p.country; } })();
+      c = { name: p.country, a2: p.a2, k: p.k, n: (data.countries[p.country] || {}).n || '', slug: slug(p.country), enName, enSlug: slug(enName), ports: [] };
+      lands.set(p.country, c);
+    }
     c.ports.push(p);
   }
   const landList = [...lands.values()].sort((a, b) => a.name.localeCompare(b.name, 'de'));
@@ -327,17 +367,24 @@ export async function buildPublic({ data, ships, outDir, cacheDir, today, offlin
       ...p.near.map(({ q }) => ({ n: q.name, s: q.slug, c: q.country, la: q.lat, lo: q.lng, t: q.entries.length }))];
     const q = encodeURIComponent(p.name.replace(/\s*\(.*\)/, ''));
     files.set(`hafen/${p.slug}/index.html`, page({
-      title: `${p.name} – Landgang auf eigene Faust | Häfen & Schiffe`, canonical: `/hafen/${p.slug}/`,
+      title: `${p.name} – Landgang auf eigene Faust | Häfen & Schiffe`, canonical: `/hafen/${p.slug}/`, alt: `/en/port/${p.slug}/`,
       desc: `${p.name} (${p.country}) als Kreuzfahrthafen: ${p.entries.length ? p.entries.map((e) => e.title).filter(Boolean).slice(0, 3).join(', ') : 'Infos für den Landgang'}.`,
+      image: p.photo ? `${SITE}/assets/img/haefen/${p.photo.file}` : '',
+      ld: graph({ '@type': 'TouristDestination', name: p.name, url: `${SITE}/hafen/${p.slug}/`, ...(p.photo ? { image: `${SITE}/assets/img/haefen/${p.photo.file}` } : {}),
+        geo: { '@type': 'GeoCoordinates', latitude: p.lat, longitude: p.lng }, containedInPlace: { '@type': 'Country', name: p.country, url: `${SITE}/land/${lands.get(p.country).slug}/` } },
+        crumbsLd([['Häfen', '/haefen/'], [p.name, `/hafen/${p.slug}/`]])),
       body: `<nav class="crumbs"><a href="/haefen/">Häfen</a> › ${esc(p.name)}</nav>
       <section class="hero"><p class="kicker">${countryLink(p)}</p><h1>${esc(p.name)}</h1>
         <p class="lead">${p.entries.length ? `${p.entries.length} ${p.entries.length === 1 ? 'Tipp' : 'Tipps'} für den Landgang` : `Infos für den Landgang: ${[p.sights?.length && 'Sehenswertes', 'Land', p.climate && 'Klima, Zeitzone'].filter(Boolean).join(', ')} und Häfen in der Nähe.`}</p></section>
+      ${p.photo ? `<figure class="ship-photo card port-photo"><img src="/assets/img/haefen/${p.photo.file}" alt="${esc(p.name)}" loading="lazy">
+        <figcaption>Foto: privat · alle Rechte vorbehalten</figcaption></figure>` : ''}
       <div class="grid-2">
         <section class="card"><h2>Auf einen Blick</h2><dl class="facts">${facts.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></section>
         <section class="card"><h2>Nachschlagen</h2><p class="links">
           <a href="https://de.wikivoyage.org/w/index.php?search=${q}&go=Artikel" rel="noopener" target="_blank">Wikivoyage ↗</a>
           <a href="https://de.wikipedia.org/w/index.php?search=${q}&go=Artikel" rel="noopener" target="_blank">Wikipedia ↗</a>
-          <a href="https://www.openstreetmap.org/#map=13/${p.lat}/${p.lng}" rel="noopener" target="_blank">Karte ↗</a></p></section>
+          <a href="https://www.openstreetmap.org/#map=13/${p.lat}/${p.lng}" rel="noopener" target="_blank">Karte ↗</a></p>
+          <p class="no-print" style="margin-top:14px"><button class="print-btn" type="button" onclick="print()">🖨️ Landgang-Spickzettel drucken / als PDF</button></p></section>
       </div>
       ${p.entries.length ? `<section class="card"><h2>Tipps</h2><div class="entries">${p.entries.map(entryHtml).join('')}</div></section>` : ''}
       ${p.sights?.length ? sightsHtml(p.sights) : ''}
@@ -360,9 +407,10 @@ export async function buildPublic({ data, ships, outDir, cacheDir, today, offlin
       ['Passagiere', s.pax && fmt.format(s.pax)], ['Klasse', s.cls], ['Werft', s.yard], ['IMO-Nummer', s.imo], ['Früher', s.note]].filter(([, v]) => v);
     const pos = positionLinks(s.imo);
     files.set(`schiff/${s.slug}/index.html`, page({
-      title: `${s.name} – Erfahrungen | Häfen & Schiffe`, canonical: `/schiff/${s.slug}/`,
+      title: `${s.name} – Erfahrungen | Häfen & Schiffe`, canonical: `/schiff/${s.slug}/`, alt: `/en/ship/${s.slug}/`,
       desc: `${s.name}${s.line ? ` (${s.line})` : ''}: ${s.rating || s.verdict ? 'Steckbrief und Fazit nach einer Reise an Bord' : 'Steckbrief mit Baujahr, Größe und Werft'}.`,
       image: s.photo ? `${SITE}/assets/img/schiffe/${s.photo.file}` : '',
+      ld: graph(crumbsLd([['Schiffe', '/schiffe/'], [s.name, `/schiff/${s.slug}/`]])),
       body: `<nav class="crumbs"><a href="/schiffe/">Schiffe</a> › ${esc(s.name)}</nav>
       <section class="hero"><p class="kicker">${esc(s.line)}</p><h1>${esc(s.name)}</h1></section>
       ${s.photo ? `<figure class="ship-photo card"><img src="/assets/img/schiffe/${s.photo.file}" alt="${esc(s.name)}" loading="lazy">
@@ -383,7 +431,7 @@ export async function buildPublic({ data, ships, outDir, cacheDir, today, offlin
   for (const p of portList) { if (!byK.has(p.k)) byK.set(p.k, []); byK.get(p.k).push(p); }
   const mapData = portList.map((p) => ({ n: p.name, s: p.slug, c: p.country, la: p.lat, lo: p.lng, t: p.entries.length }));
   files.set('haefen/index.html', page({
-    title: `Häfen & Schiffe – ${tips ? 'Landgang-Tipps' : 'Kreuzfahrthäfen'} auf eigene Faust`, canonical: '/haefen/',
+    title: `Häfen & Schiffe – ${tips ? 'Landgang-Tipps' : 'Kreuzfahrthäfen'} auf eigene Faust`, canonical: '/haefen/', alt: '/en/ports/',
     desc: `${tips ? 'Landgang-Tipps' : 'Landgang-Infos'} für ${portList.length} Kreuzfahrthäfen in ${countries.size} Ländern: Land, Klima, Zeitzone und Häfen in der Nähe.`,
     head: '<link rel="stylesheet" href="/assets/vendor/leaflet/leaflet.css">',
     body: `<section class="hero"><p class="kicker">Landgang auf eigene Faust</p><h1>${portList.length} Häfen in ${countries.size} Ländern</h1>
@@ -410,7 +458,9 @@ export async function buildPublic({ data, ships, outDir, cacheDir, today, offlin
     const pts = c.ports.map((p) => ({ n: p.name, s: p.slug, c: p.country, la: p.lat, lo: p.lng, t: p.entries.length }));
     const good = clim ? goodMonths(clim).map((i) => MONTHS_LONG[i]) : [];
     files.set(`land/${c.slug}/index.html`, page({
-      title: `${c.name} – ${c.ports.length === 1 ? 'Kreuzfahrthafen' : `${c.ports.length} Kreuzfahrthäfen`} | Häfen & Schiffe`, canonical: `/land/${c.slug}/`,
+      title: `${c.name} – ${c.ports.length === 1 ? 'Kreuzfahrthafen' : `${c.ports.length} Kreuzfahrthäfen`} | Häfen & Schiffe`, canonical: `/land/${c.slug}/`, alt: `/en/country/${c.enSlug}/`,
+      ld: graph({ '@type': 'Country', name: c.name, url: `${SITE}/land/${c.slug}/`, containsPlace: c.ports.map((p) => ({ '@type': 'TouristDestination', name: p.name, url: `${SITE}/hafen/${p.slug}/` })) },
+        crumbsLd([['Länder', '/laender/'], [c.name, `/land/${c.slug}/`]])),
       desc: `${c.name} mit dem Kreuzfahrtschiff: ${c.ports.slice(0, 4).map((p) => p.name).join(', ')}${c.ports.length > 4 ? ' u. a.' : ''} – Währung, Steckdose, Zeitzone und beste Reisezeit.`,
       head: '<link rel="stylesheet" href="/assets/vendor/leaflet/leaflet.css">',
       body: `<nav class="crumbs"><a href="/laender/">Länder</a> › ${esc(c.name)}</nav>
@@ -427,10 +477,23 @@ export async function buildPublic({ data, ships, outDir, cacheDir, today, offlin
       <script src="/assets/js/public-map.js"></script>`,
     }));
   }
+  const findIndex = [
+    ...portList.map((p) => ({ t: 'Hafen', n: p.name, s: `${flag(p.a2)} ${p.country}`, u: `/hafen/${p.slug}/` })),
+    ...landList.map((c) => ({ t: 'Land', n: c.name, s: `${flag(c.a2)} ${c.ports.length === 1 ? '1 Hafen' : `${c.ports.length} Häfen`} · ${c.k}`, u: `/land/${c.slug}/` })),
+    ...shipList.map((s) => ({ t: 'Schiff', n: s.name, s: `🚢 ${s.line}`, u: `/schiff/${s.slug}/` })),
+  ];
+  files.set('suche/index.html', page({
+    title: 'Suche | Häfen & Schiffe', canonical: '/suche/', desc: 'Häfen, Länder und Schiffe durchsuchen.', head: '<meta name="robots" content="noindex">',
+    body: `<section class="hero"><p class="kicker">Suche</p><h1>Häfen, Länder, Schiffe</h1>
+      <input class="search" id="find" type="search" placeholder="z. B. Lissabon, Japan oder AIDA" aria-label="Suchbegriff" autofocus autocomplete="off"></section>
+    <section class="card"><div id="find-results" aria-live="polite"><p class="muted">${fmt.format(portList.length)} Häfen, ${fmt.format(landList.length)} Länder und ${fmt.format(shipList.length)} Schiffe – einfach lostippen.</p></div></section>
+    <script id="find-index" type="application/json">${JSON.stringify(findIndex).replace(/</g, '\\u003c')}</script>
+    <script src="/assets/js/public-find.js"></script>`,
+  }));
   const landsByK = new Map();
   for (const c of landList) { if (!landsByK.has(c.k)) landsByK.set(c.k, []); landsByK.get(c.k).push(c); }
   files.set('laender/index.html', page({
-    title: `${landList.length} Länder mit Kreuzfahrthäfen | Häfen & Schiffe`, canonical: '/laender/',
+    title: `${landList.length} Länder mit Kreuzfahrthäfen | Häfen & Schiffe`, canonical: '/laender/', alt: '/en/countries/',
     desc: `${landList.length} Länder mit Kreuzfahrthäfen: Währung, Steckdose, Zeitzone und beste Reisezeit je Land.`,
     head: '<link rel="stylesheet" href="/assets/vendor/leaflet/leaflet.css">',
     body: `<section class="hero"><p class="kicker">Länder</p><h1>${landList.length} Länder auf ${landsByK.size} Kontinenten</h1>
@@ -462,7 +525,7 @@ export async function buildPublic({ data, ships, outDir, cacheDir, today, offlin
   }));
 
   files.set('schiffe/index.html', page({
-    title: `Kreuzfahrtschiffe – ${rated ? 'Steckbrief und Fazit' : 'Steckbriefe'} | Häfen & Schiffe`, canonical: '/schiffe/',
+    title: `Kreuzfahrtschiffe – ${rated ? 'Steckbrief und Fazit' : 'Steckbriefe'} | Häfen & Schiffe`, canonical: '/schiffe/', alt: '/en/ships/',
     desc: `${shipList.length} Kreuzfahrtschiffe von ${byLine.size} Reedereien mit Steckbrief${rated ? ' und Fazit' : ''}.`,
     body: `<section class="hero"><p class="kicker">Schiffe</p><h1>${shipList.length} Schiffe, ${byLine.size} Reedereien</h1>
       <p class="lead">${rated ? `Steckbrief und ehrliches Fazit nach einer Reise an Bord${rated < shipList.length ? ` (bisher zu ${rated} Schiffen)` : ''}.` : 'Steckbriefe mit Baujahr, Größe, Passagierzahl und Werft.'}</p>
@@ -472,6 +535,10 @@ export async function buildPublic({ data, ships, outDir, cacheDir, today, offlin
         ${s.photo ? `<img src="/assets/img/schiffe/${s.photo.file}" alt="" loading="lazy">` : '<span class="ship-ph" aria-hidden="true">🚢</span>'}
         <span class="sc-body"><span class="sc-name">${esc(s.name)}</span>${stars(s.rating)}</span></a>`).join('')}</div></section>`).join('')}`,
   }));
+
+  // Englische Fassung (/en/)
+  buildEnglish({ files, page, esc, flag, SITE, portList, landList, shipList, countryInfo, rateMonth, goodMonths, avgClimate,
+    climateYears: climate.years, timeZoneText, positionLinks, ORDER });
 
   files.set('404.html', page({ title: 'Seite nicht gefunden | Häfen & Schiffe', canonical: '/404.html', desc: 'Diese Seite gibt es nicht.', head: '<meta name="robots" content="noindex">',
     body: `<section class="hero"><p class="kicker">Fehler 404</p><h1>Diese Seite gibt es nicht</h1>
@@ -488,6 +555,9 @@ export async function buildPublic({ data, ships, outDir, cacheDir, today, offlin
   const imgOut = path.join(outDir, 'assets', 'img', 'schiffe');
   await mkdir(imgOut, { recursive: true });
   for (const s of shipList) if (s.photo) await copyFile(path.join(photoDir, s.photo.file), path.join(imgOut, s.photo.file)).catch(() => {});
+  const portImgOut = path.join(outDir, 'assets', 'img', 'haefen');
+  await mkdir(portImgOut, { recursive: true });
+  for (const p of portList) if (p.photo) await copyFile(path.join(portPhotoDir, p.photo.file), path.join(portImgOut, p.photo.file)).catch(() => {});
 
   // ---------- Impressum und Datenschutz ----------
   // Name und Anschrift kommen aus GitHub-Secrets (IMPRESSUM_NAME, IMPRESSUM_ANSCHRIFT mit „|“ als Zeilentrenner, optional IMPRESSUM_EMAIL),
@@ -569,7 +639,7 @@ export async function buildPublic({ data, ships, outDir, cacheDir, today, offlin
     await writeFile(indexFile, index.replace('<!--PUBLIC-DASHBOARD-->', dash));
   }
 
-  const urls = ['/', ...[...files.keys()].filter((r) => !/^(impressum|datenschutz)\/|^404\.html$/.test(r)).map((r) => '/' + r.replace(/index\.html$/, ''))];
+  const urls = ['/', ...[...files.keys()].filter((r) => !/^(impressum|datenschutz|suche)\/|^404\.html$/.test(r)).map((r) => '/' + r.replace(/index\.html$/, ''))];
   await writeFile(path.join(outDir, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls.map((u) => `  <url><loc>${SITE}${u}</loc></url>`).join('\n')}\n</urlset>\n`);
-  return { sights, ports: portList.length, ships: shipList.length, photos, ownPhotos, ownUnused, ownFailed: own.filter((o) => o.failed).length, tips, pages: files.size, climate };
+  return { portPhotos, portUnused, portFailed: ownPorts.filter((o) => o.failed).length, sights, ports: portList.length, ships: shipList.length, photos, ownPhotos, ownUnused, ownFailed: own.filter((o) => o.failed).length, tips, pages: files.size, climate };
 }
