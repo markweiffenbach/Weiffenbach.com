@@ -16,7 +16,7 @@ async function saveJSON(file, data) { await mkdir(path.dirname(file), { recursiv
 // ---------- Sehenswertes (OpenStreetMap) ----------
 const RADIUS = 3000; // Meter um den Hafen-Standort
 const SIGHTS_PER_BUILD = 40;
-const SIGHTS_BUDGET = 4 * 60000; // höchstens 4 Minuten pro Build, Rest beim nächsten Build
+const SIGHTS_BUDGET = 5 * 60000; // höchstens 4 Minuten pro Build, Rest beim nächsten Build
 const SIGHTS_MAX_AGE = 180 * DAY;
 // Öffentliche Overpass-Server, der Reihe nach probiert (der Hauptserver ist oft ausgelastet)
 const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'];
@@ -37,15 +37,17 @@ const KIND = [
 const kindOf = (t) => { for (const [test, label] of KIND) if (test(t)) return typeof label === 'function' ? label(t) : label; return 'Sehenswürdigkeit'; };
 
 function overpassQuery(lat, lng) {
-  const a = `(around:${RADIUS},${lat},${lng})`;
-  // Nur benannte Orte mit Wikidata-Verweis (Bekanntheit), Strände auch ohne
-  return `[out:json][timeout:25];(
-nwr${a}["tourism"~"^(attraction|museum|gallery|viewpoint|zoo|aquarium|theme_park)$"]["name"]["wikidata"];
-nwr${a}["historic"~"^(castle|fort|palace|ruins|archaeological_site|monument|city_gate)$"]["name"]["wikidata"];
-nwr${a}["amenity"="place_of_worship"]["name"]["wikidata"]["wikipedia"];
-nwr${a}["leisure"~"^(park|garden)$"]["name"]["wikidata"]["wikipedia"];
-nwr${a}["natural"="beach"]["name"];
-);out center tags 80;`;
+  // Fester Ausschnitt statt Umkreissuche (deutlich schneller); auf RADIUS zugeschnitten wird danach in parseSights
+  const dLat = RADIUS / 111320, dLng = RADIUS / (111320 * Math.max(0.2, Math.cos((lat * Math.PI) / 180)));
+  const bbox = [lat - dLat, lng - dLng, lat + dLat, lng + dLng].map((x) => x.toFixed(4)).join(',');
+  // Nur Orte mit Wikidata-/Wikipedia-Verweis (Bekanntheit), benannte Strände auch ohne
+  return `[out:json][timeout:30][bbox:${bbox}];(
+nwr["tourism"~"^(attraction|museum|gallery|viewpoint|zoo|aquarium|theme_park)$"]["wikidata"];
+nwr["historic"~"^(castle|fort|palace|ruins|archaeological_site|monument|city_gate)$"]["wikidata"];
+nwr["amenity"="place_of_worship"]["wikipedia"];
+nwr["leisure"~"^(park|garden)$"]["wikipedia"];
+nwr["natural"="beach"]["name"];
+);out center tags 150;`;
 }
 
 function distM(a, b) {
@@ -73,7 +75,7 @@ export function parseSights(port, json) {
       o: `https://www.openstreetmap.org/${e.type}/${e.id}`,
     });
   }
-  return out.sort((a, b) => a.m - b.m).slice(0, 10);
+  return out.filter((x) => x.m <= RADIUS).sort((a, b) => a.m - b.m).slice(0, 10);
 }
 
 /** Ergänzt p.sights = [{ n, k, m, la, lo, w, o }] (höchstens 10, nach Entfernung). */
@@ -84,7 +86,7 @@ export async function addSights(ports, cacheDir, { offline = false } = {}) {
   const started = Date.now(), codes = {}, bad = {};
   const ask = async (url, body) => {
     const res = await fetch(url, { method: 'POST', headers: { ...UA, Accept: 'application/json', 'Content-Type': 'application/x-www-form-urlencoded' },
-      body, signal: AbortSignal.timeout(30000) }).catch((e) => ({ ok: false, status: e?.name === 'TimeoutError' ? 'Zeit' : 'Netz' }));
+      body, signal: AbortSignal.timeout(45000) }).catch((e) => ({ ok: false, status: e?.name === 'TimeoutError' ? 'Zeit' : 'Netz' }));
     const json = res.ok ? await res.json().catch(() => null) : null;
     const code = `${new URL(url).hostname.split('.').slice(-3, -1).join('.')} ${json ? 'ok' : res.status}`;
     codes[code] = (codes[code] || 0) + 1;
