@@ -206,6 +206,7 @@ function render(c) {
       <button class="text-btn" type="button" data-act="map">Auf der Karte zeigen</button>
       ${(c.planned || c.onboard) && document.documentElement.dataset.role !== 'friends' ? '<button class="text-btn" type="button" data-act="ics" title="Reise, Hafentage, Anreise und Buchungen als Kalenderdatei">📅 In den Kalender</button>' : ''}
       ${c.album ? `<a class="text-btn tp-album" href="${esc(c.album)}" target="_blank" rel="noopener noreferrer">Fotoalbum öffnen ↗</a>` : ''}
+      ${(c.plans || []).map((p) => `<a class="text-btn tp-album" href="${esc(p.u)}" target="_blank" rel="noopener noreferrer">📋 ${esc(p.l)} ↗</a>`).join('')}
       <span class="tp-nav">
         <button class="text-btn" type="button" data-act="prev" ${i <= 0 ? 'disabled' : ''}>‹ Vorherige</button>
         <button class="text-btn" type="button" data-act="next" ${i >= list.length - 1 ? 'disabled' : ''}>Nächste ›</button>
