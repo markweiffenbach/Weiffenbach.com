@@ -166,7 +166,7 @@ async function loadSource() {
     const seed = JSON.parse(await readFile(FROM_JSON, 'utf8'));
     return {
       cruises: seed.cruises.map((c, i) => ({ _row: i + 2, Start: c.start, Ende: c.ende, Schiff: c.schiff, Reederei: c.reederei,
-        Route: c.route, Fahrtgebiet: c.gebiet, Bemerkung: c.notiz || '', Mitreisende: c.mitreisende || '', Kabine: c.kabine || '', Fotoalbum: c.album || '' })),
+        Route: c.route, Fahrtgebiet: c.gebiet, Bemerkung: c.notiz || '', Mitreisende: c.mitreisende || '', Kabine: c.kabine || '', Fotoalbum: c.album || '', Reiseplan: c.reiseplan || '' })),
       stops: seed.stops.map((s, i) => ({ _row: i + 2, Datum: s.datum, Hafen: s.hafen, Land: s.land, Art: s.typ,
         Breite: String(s.lat), 'Länge': String(s.lng), Erstanlauf: s.erstanlauf || '', 'Erstanlauf Quelle': s.erstanlaufQuelle || '' })),
       ships: (seed.ships || []).map((x, i) => ({ _row: i + 2, ...x })),
@@ -219,7 +219,7 @@ async function loadSource() {
   const travel = await optional(process.env.GID_ANREISE || '1900', 'Anreise', ['Datum', 'Art'], ['Von', 'Nach', 'Anbieter', 'Hinweis']);
   const onboard = await optional(process.env.GID_ANBORD || '2000', 'An Bord', ['Datum', 'Art', 'Name'], ['Hinweis']);
   return {
-    cruises: table(k, ['Start', 'Ende', 'Schiff', 'Reederei', 'Route', 'Fahrtgebiet', 'Bemerkung'], 'Kreuzfahrten', ['Mitreisende', 'Kabine', 'Fotoalbum']),
+    cruises: table(k, ['Start', 'Ende', 'Schiff', 'Reederei', 'Route', 'Fahrtgebiet', 'Bemerkung'], 'Kreuzfahrten', ['Mitreisende', 'Kabine', 'Fotoalbum', 'Reiseplan']),
     stops: table(s, ['Datum', 'Hafen', 'Land', 'Art', 'Breite', 'Länge'], 'Stopps', ['Erstanlauf', 'Erstanlauf Quelle']),
     ships,
     missed,
@@ -263,6 +263,22 @@ async function build() {
     warn(`Kreuzfahrten, Zeile ${r._row}: „Fotoalbum“ ist kein https-Link – wird ignoriert.`);
     return {};
   };
+  // Reisepläne (Google-Tabelle, Claude-Seite …): eine oder mehrere https-Adressen je Zelle, getrennt durch Leerzeichen/Zeilenumbruch.
+  // Nur im privaten, verschlüsselten Paket – nie öffentlich, nicht für Freunde.
+  const planLabel = (u) => {
+    const h = (() => { try { return new URL(u).hostname; } catch { return ''; } })();
+    if (h === 'docs.google.com' && /\/spreadsheets\//.test(u)) return 'Reiseplan (Tabelle)';
+    if (h === 'docs.google.com') return 'Reiseplan (Dokument)';
+    if (h === 'drive.google.com') return 'Reiseplan (Drive)';
+    if (h === 'claude.ai') return 'Reiseplan (Seite)';
+    return `Reiseplan (${h.replace(/^www\./, '')})`;
+  };
+  const plansOf = (r) => {
+    const parts = String(r.Reiseplan || '').split(/[\s,;]+/).filter(Boolean);
+    const ok = parts.filter((u) => /^https:\/\/\S+$/i.test(u));
+    if (ok.length < parts.length) warn(`Kreuzfahrten, Zeile ${r._row}: „Reiseplan“ enthält etwas, das kein https-Link ist – wird ignoriert.`);
+    return ok.length ? { plans: ok.map((u) => ({ u, l: planLabel(u) })) } : {};
+  };
   const cruises = [];
   for (const r of src.cruises) {
     if (!r.Start && !r.Schiff) continue;
@@ -271,7 +287,7 @@ async function build() {
     if (end < start) { warn(`Kreuzfahrten, Zeile ${r._row}: Ende liegt vor Start – Zeile übersprungen.`); continue; }
     cruises.push({ start, end, nights: days(start, end), ship: r.Schiff || 'Unbekannt', line: r.Reederei || 'Unbekannt',
       route: r.Route || '', region: r.Fahrtgebiet || 'Sonstige', note: r.Bemerkung || '',
-      companions: r.Mitreisende || '', cabin: r.Kabine || '', ...albumOf(r) });
+      companions: r.Mitreisende || '', cabin: r.Kabine || '', ...albumOf(r), ...plansOf(r) });
   }
   cruises.sort((a, b) => a.start.localeCompare(b.start));
   cruises.forEach((c, i) => { c.id = i; });
@@ -470,7 +486,7 @@ async function build() {
   const info = JSON.parse(await readFile(path.join(here, 'countryinfo.json'), 'utf8'));
   for (const c of Object.values(countries)) if (info[c.a2]) Object.assign(c, info[c.a2]);
 
-  console.log(`ℹ ${timed} Hafenzeiten, ${travel.length} Anreise-Einträge, ${onboard.length} Buchungen an Bord, ${cruises.filter((c) => c.album).length} Fotoalben.`);
+  console.log(`ℹ ${timed} Hafenzeiten, ${travel.length} Anreise-Einträge, ${onboard.length} Buchungen an Bord, ${cruises.filter((c) => c.album).length} Fotoalben, ${cruises.filter((c) => c.plans).length} Reisepläne.`);
   return { generated: new Date().toISOString(), cruises, stops, missed, diary, travel, onboard, countries, ships, warnings: warnings.length };
 }
 
@@ -553,7 +569,7 @@ await writeFile(path.join(OUT, 'data', 'data.enc.json'), JSON.stringify(await en
   for (const c of pastCruises) if (shipsRaw[c.ship]) fShips[c.ship] = structuredClone(shipsRaw[c.ship]);
   const friends = {
     role: 'friends', generated: data.generated, countries: data.countries, warnings: 0,
-    cruises: pastCruises.map((c, i) => { const { companions, cabin, album, note, ...rest } = c; return { ...rest, id: i }; }),
+    cruises: pastCruises.map((c, i) => { const { companions, cabin, album, plans, note, ...rest } = c; return { ...rest, id: i }; }),
     stops: data.stops.filter(keep).map(remap),
     missed: data.missed.filter(keep).map(remap),
     diary: [], // das Tagebuch ist nur privat

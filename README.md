@@ -31,6 +31,8 @@ Homepage mit passwortgeschütztem Dashboard „Schiffsurlaube“. Die Daten komm
     deutsche Ortsnamen werden übersetzt, Tipps/Fazit bleiben deutsch), mit hreflang-Verweisen.
     Privat: Bord-Modus mit „Alle an Bord“-Countdown (Abfahrt minus 30 Min., Ortszeit aus dem Wetter), Kalender-Export (.ics)
     geplanter Reisen, alle eigenen Fotos je Hafen im Archiv.
+    Spalte „Reiseplan“ im Tab „Kreuzfahrten“: eine oder mehrere https-Adressen (z. B. Google-Tabelle und Claude-Seite,
+    getrennt durch Leerzeichen); erscheinen nur im privaten Bereich als Knöpfe im Reiseplan, nicht für Freunde, nie öffentlich.
     Spalte „Bild öffentlich“ im Tab „Schiffe“: `File:<Commons-Datei>` oder ein https-Link auf ein selbst geprüftes gemeinfreies Bild
     legt das öffentliche Foto fest, `kein` blendet es aus (die Spalte „Bild“ gilt nur für den privaten Bereich).
     Impressum und Datenschutzerklärung unter `/impressum/` und `/datenschutz/`; Name und Anschrift kommen aus den Secrets
