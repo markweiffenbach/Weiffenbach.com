@@ -3,7 +3,7 @@
 // so passen sie nach einem Update immer zusammen. Fotos, Landkarte, Bibliotheken und das Hintergrundfoto:
 // sofort aus dem Speicher, im Hintergrund aktualisieren.
 // Alles Gespeicherte ist dieselbe öffentliche bzw. verschlüsselte Fassung, die auch der Server ausliefert.
-const CACHE = 'wb-offline-v5';
+const CACHE = 'wb-offline-v6';
 const SHELL = [
   './', 'index.html', 'data/data.enc.json', 'data/friends.enc.json',
   'assets/css/site.css', 'assets/vendor/leaflet/leaflet.css', 'assets/vendor/leaflet/leaflet.js', 'assets/vendor/topojson-client.min.js',
@@ -22,14 +22,25 @@ self.addEventListener('activate', (ev) => {
   ev.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
-async function networkFirst(req) {
+// Erst Netz, nach 5 s die gespeicherte Fassung. Die Netzanfrage läuft danach weiter und aktualisiert den Speicher
+// trotzdem – sonst bliebe die Seite bei langsamem Internet (an Bord) dauerhaft auf dem alten Stand.
+// Kommt so eine verspätete neue Fassung an, bekommt die Seite Bescheid und bietet „Neu laden“ an.
+async function networkFirst(req, ev) {
   const cache = await caches.open(CACHE);
-  try {
-    const res = await Promise.race([fetch(req), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 5000))]);
-    if (res.ok) cache.put(req, res.clone());
+  let late = false;
+  const net = fetch(req).then(async (res) => {
+    if (res.ok) {
+      await cache.put(req, res.clone());
+      if (late) (await self.clients.matchAll({ type: 'window' })).forEach((c) => c.postMessage({ type: 'wb-updated' }));
+    }
     return res;
+  });
+  ev.waitUntil(net.catch(() => {}));
+  try {
+    return await Promise.race([net.then((r) => r.clone()), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 5000))]);
   } catch {
-    return (await cache.match(req, { ignoreSearch: true })) || (req.mode === 'navigate' && (await cache.match('index.html'))) || Response.error();
+    late = true;
+    return (await cache.match(req, { ignoreSearch: true })) || (req.mode === 'navigate' && (await cache.match('index.html'))) || net.catch(() => Response.error());
   }
 }
 
@@ -46,7 +57,7 @@ self.addEventListener('fetch', (ev) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   const same = url.origin === location.origin;
-  if (same && (req.mode === 'navigate' || FRESH.test(url.pathname))) { ev.respondWith(networkFirst(req)); return; }
+  if (same && (req.mode === 'navigate' || FRESH.test(url.pathname))) { ev.respondWith(networkFirst(req, ev)); return; }
   // eigene Dateien (Fotos, Landkarte, Bibliotheken, Hintergrundfoto)
   if (same) ev.respondWith(cacheFirst(req, ev));
 });
