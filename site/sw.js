@@ -3,7 +3,7 @@
 // so passen sie nach einem Update immer zusammen. Fotos, Landkarte, Bibliotheken und das Hintergrundfoto:
 // sofort aus dem Speicher, im Hintergrund aktualisieren.
 // Alles Gespeicherte ist dieselbe öffentliche bzw. verschlüsselte Fassung, die auch der Server ausliefert.
-const CACHE = 'wb-offline-v6';
+const CACHE = 'wb-offline-v7';
 const SHELL = [
   './', 'index.html', 'data/data.enc.json', 'data/friends.enc.json',
   'assets/css/site.css', 'assets/vendor/leaflet/leaflet.css', 'assets/vendor/leaflet/leaflet.js', 'assets/vendor/topojson-client.min.js',
@@ -14,8 +14,23 @@ const SHELL = [
 ];
 const FRESH = /\/(index\.html)?$|\/data\/[a-z]+\.enc\.json$|\/assets\/(js|css)\//;
 
+// Installation darf bei langsamem oder abbrechendem Netz (an Bord) nicht scheitern – sonst bliebe die alte Fassung für immer.
+// Jede Datei einzeln frisch laden (höchstens 20 s je Datei); klappt es nicht, die Fassung aus dem bisherigen Speicher übernehmen.
 self.addEventListener('install', (ev) => {
-  ev.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
+  ev.waitUntil((async () => {
+    const cache = await caches.open(CACHE);
+    await Promise.allSettled(SHELL.map(async (u) => {
+      try {
+        const res = await Promise.race([fetch(new Request(u, { cache: 'reload' })), new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 20000))]);
+        if (!res.ok) throw new Error(String(res.status));
+        await cache.put(u, res);
+      } catch {
+        const old = await caches.match(u, { ignoreSearch: true });
+        if (old) await cache.put(u, old);
+      }
+    }));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (ev) => {
