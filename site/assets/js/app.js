@@ -61,6 +61,15 @@ async function init() {
   $('#year').textContent = now.getFullYear();
   // Offline-Speicher für unterwegs (an Bord ohne Internet); nur über https
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch((e) => console.warn('Offline-Speicher nicht verfügbar:', e?.message || e));
+  // Neue Fassung kam verspätet an (langsames Internet): Hinweis mit „Neu laden“ anzeigen
+  if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', (e) => {
+    if (e.data?.type !== 'wb-updated' || document.getElementById('update-note')) return;
+    const n = document.createElement('div');
+    n.id = 'update-note'; n.className = 'update-note'; n.setAttribute('role', 'status');
+    n.innerHTML = '<span>Neue Version geladen.</span> <button type="button">Neu laden</button>';
+    n.querySelector('button').addEventListener('click', () => location.reload());
+    document.body.append(n);
+  });
   applyTheme(readPrefs().theme);
   $('#gate-form').addEventListener('submit', onLogin);
   setupLoginDialog();
