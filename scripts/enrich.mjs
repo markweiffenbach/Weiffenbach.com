@@ -184,9 +184,11 @@ async function findShipImage(name, override) {
  * Lädt zu jedem Schiff ein Wikipedia-Bild, legt es verschlüsselt unter <outDir>/photos ab und ergänzt
  * ship.img (Dateiname) und ship.wiki (Artikel). Bilder werden im Cache gehalten, Fehlschläge eine Woche lang nicht wiederholt.
  */
-export async function addShipImages(ships, cache, { key, keyId, outDir, encryptBytes, offline = false }) {
+// own: { Schiffsname: eigenes Foto aus Drive } – hat Vorrang (Metadaten schon entfernt, im Cache abgelegt)
+export async function addShipImages(ships, cache, { key, keyId, outDir, encryptBytes, offline = false, own = {} }) {
   cache.shipImg ||= {};
-  let fetched = 0, missing = 0;
+  cache.ownImg ||= {};
+  let fetched = 0, missing = 0, ownCount = 0;
   const officialFailed = [];
   await mkdir(path.join(outDir, 'photos'), { recursive: true });
   for (const [name, ship] of Object.entries(ships)) {
@@ -214,6 +216,19 @@ export async function addShipImages(ships, cache, { key, keyId, outDir, encryptB
       if (bytes) fetched++;
     }
     delete ship.imgSrc;
+    // Eigenes Foto: einmal laden (bereinigt), dann aus dem Cache; ersetzt das Bild aus Spalte „Bild“
+    const mine = own[name];
+    if (mine) {
+      const okey = `${mine.id}|${mine.rev}`;
+      if (!cache.ownImg[okey]) { const img = await mine.load().catch(() => null); if (img) cache.ownImg[okey] = img.bytes.toString('base64'); }
+      if (cache.ownImg[okey]) {
+        const file = createHash('sha256').update(`${keyId}:ownship:${okey}`).digest('hex').slice(0, 32);
+        await writeFile(path.join(outDir, 'photos', `${file}.bin`), await encryptBytes(Buffer.from(cache.ownImg[okey], 'base64'), key));
+        Object.assign(ship, { img: file, wiki: c?.page || '', credit: 'privat' });
+        ownCount++;
+        continue;
+      }
+    }
     if (!c?.data) { missing++; continue; }
     const file = createHash('sha256').update(`${keyId}:ship:${name}:${c.page}:${c.src}`).digest('hex').slice(0, 32);
     await writeFile(path.join(outDir, 'photos', `${file}.bin`), await encryptBytes(Buffer.from(c.data, 'base64'), key));
@@ -221,5 +236,5 @@ export async function addShipImages(ships, cache, { key, keyId, outDir, encryptB
     ship.wiki = c.page;
     if (c.credit) ship.credit = c.credit;
   }
-  return { fetched, missing, officialFailed };
+  return { fetched, missing, officialFailed, own: ownCount };
 }
