@@ -104,7 +104,7 @@ async function download(url, file) {
 const host = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return 'Quelle'; } };
 
 // Eigenes Foto aus Drive „Schiffsbilder öffentlich“: Dateiname = Schiffsname (Leer-/Sonderzeichen egal, Ziffern am Ende erlaubt)
-function ownPhotoFor(item, own) {
+export function ownPhotoFor(item, own) {
   // Name mit und ohne Klammerzusatz, z. B. „Benoa (Bali)“ passt auf Benoa_Bali.jpg und Benoa.jpg
   const wants = [...new Set([squash(item.name), squash(item.name.replace(/\s*\(.*?\)/g, ''))])].filter(Boolean);
   return own.find((o) => {

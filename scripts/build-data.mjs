@@ -25,7 +25,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { webcrypto as crypto, createHash } from 'node:crypto';
 import { collectPhotos, collectLocalPhotos, encryptBytes, publicShipPhotos, publicPortPhotos } from './photos.mjs';
 import { loadCache, saveCache, addWeather, addForecast, addShipImages } from './enrich.mjs';
-import { buildPublic } from './public.mjs';
+import { buildPublic, ownPhotoFor } from './public.mjs';
 import { addImo } from './opendata.mjs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -523,9 +523,12 @@ const TODAY = new Date().toISOString().slice(0, 10);
 // Schiffsdaten mit Bild-Vorgabe sichern, bevor addShipImages sie umschreibt
 const shipsRaw = structuredClone(data.ships);
 
+// Eigene Schiffsfotos (Drive „Schiffsbilder öffentlich“) – für die öffentlichen Seiten und als Vorrang-Bild im privaten Bereich
+const own = await publicShipPhotos(warn);
+const ownShips = Object.fromEntries(Object.keys(data.ships).map((n) => [n, ownPhotoFor({ name: n }, own)]).filter(([, o]) => o));
+
 // Öffentlicher Hafen- und Schiffsführer (ohne Anmeldung, streng gefiltert)
 {
-  const own = await publicShipPhotos(warn);
   const ownPorts = await publicPortPhotos(warn);
   const pub = await buildPublic({ data, ships: shipsRaw, outDir: OUT, cacheDir: CACHE_DIR, today: TODAY, offline: !!FROM_JSON, own, ownPorts });
   console.log(`ℹ Öffentlich: ${pub.ports} Häfen, ${pub.ships} Schiffe (${pub.ownPhotos} mit eigenem, ${pub.photos} mit gemeinfreiem Foto), ${pub.tips} freigegebene Tipps, ${pub.pages} Seiten.`);
@@ -542,8 +545,8 @@ const keyId = createHash('sha256').update(Buffer.from(await crypto.subtle.export
 
 // Schiffsbilder (Wikipedia), verschlüsselt wie die Fotos
 {
-  const si = await addShipImages(data.ships, cache, { key, keyId, outDir: OUT, encryptBytes, offline: !!FROM_JSON });
-  console.log(`ℹ Schiffsbilder: ${si.fetched} neu geladen, ${si.missing} ohne Bild.`);
+  const si = await addShipImages(data.ships, cache, { key, keyId, outDir: OUT, encryptBytes, offline: !!FROM_JSON, own: ownShips });
+  console.log(`ℹ Schiffsbilder: ${si.fetched} neu geladen, ${si.own} eigene, ${si.missing} ohne Bild.`);
   if (si.officialFailed?.length) console.log(`ℹ Reederei-Bilder: ${si.officialFailed.length} nicht abrufbar, dort bleibt das bisherige Bild.`);
 }
 await saveCache(CACHE_DIR, cache, key);
@@ -577,7 +580,7 @@ await writeFile(path.join(OUT, 'data', 'data.enc.json'), JSON.stringify(await en
     travel: [], onboard: [], photos: [], ships: fShips,
   };
   // Schiffsbilder zusätzlich mit dem Freunde-Schlüssel ablegen (aus dem Cache, nichts wird neu geladen)
-  await addShipImages(friends.ships, cache, { key: fkey, keyId: fKeyId, outDir: OUT, encryptBytes, offline: true });
+  await addShipImages(friends.ships, cache, { key: fkey, keyId: fKeyId, outDir: OUT, encryptBytes, offline: true, own: ownShips });
   await writeFile(path.join(OUT, 'data', 'friends.enc.json'), JSON.stringify(await encrypt(friends, fkey)));
   console.log(`ℹ Freunde: ${friends.cruises.length} Reisen, ${friends.diary.length} Tagebucheinträge, kein Tagebuch, keine Fotos${friendsPw === password ? ' – noch dasselbe Passwort wie privat (Secret FRIENDS_PASSWORD fehlt)' : ''}.`);
 }
