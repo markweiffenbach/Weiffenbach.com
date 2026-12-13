@@ -265,19 +265,20 @@ async function build() {
   };
   // Reisepläne (Google-Tabelle, Claude-Seite …): eine oder mehrere https-Adressen je Zelle, getrennt durch Leerzeichen/Zeilenumbruch.
   // Nur im privaten, verschlüsselten Paket – nie öffentlich, nicht für Freunde.
+  // Nur Google-Links (Tabelle, Dokument, Drive) werden verlinkt; andere Adressen in der Zelle (z. B. Claude-Seiten) bleiben außen vor.
   const planLabel = (u) => {
     const h = (() => { try { return new URL(u).hostname; } catch { return ''; } })();
-    if (h === 'docs.google.com' && /\/spreadsheets\//.test(u)) return 'Reiseplan (Tabelle)';
+    if (h === 'docs.google.com' && /\/spreadsheets\//.test(u)) return 'Reiseplan';
     if (h === 'docs.google.com') return 'Reiseplan (Dokument)';
     if (h === 'drive.google.com') return 'Reiseplan (Drive)';
-    if (h === 'claude.ai') return 'Reiseplan (Seite)';
-    return `Reiseplan (${h.replace(/^www\./, '')})`;
+    return '';
   };
   const plansOf = (r) => {
     const parts = String(r.Reiseplan || '').split(/[\s,;]+/).filter(Boolean);
     const ok = parts.filter((u) => /^https:\/\/\S+$/i.test(u));
     if (ok.length < parts.length) warn(`Kreuzfahrten, Zeile ${r._row}: „Reiseplan“ enthält etwas, das kein https-Link ist – wird ignoriert.`);
-    return ok.length ? { plans: ok.map((u) => ({ u, l: planLabel(u) })) } : {};
+    const plans = ok.map((u) => ({ u, l: planLabel(u) })).filter((p) => p.l);
+    return plans.length ? { plans } : {};
   };
   const cruises = [];
   for (const r of src.cruises) {
