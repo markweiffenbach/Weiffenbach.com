@@ -14,6 +14,8 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SITE = 'https://www.weiffenbach.com';
+// Nur eigene Dateien, keine Inline-Skripte; muss mit site/index.html übereinstimmen (tests/homepage.test.mjs prüft das)
+export const CSP = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; worker-src 'self'; manifest-src 'self'; font-src 'self'; object-src 'none'; frame-src 'none'; base-uri 'self'; form-action 'self'";
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const slug = (s) => s.toLowerCase().replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -187,6 +189,7 @@ export function page({ title, desc, canonical, body, head = '', image = '', ld =
 <html lang="${en ? 'en' : 'de'}">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${CSP}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${esc(title)}</title>
 <meta name="description" content="${esc(desc)}">
@@ -226,7 +229,7 @@ ${body}
   <p>Länder: Natural Earth (gemeinfrei) · Klima und Zeitzonen: <a href="https://open-meteo.com/" rel="noopener" target="_blank">Open-Meteo</a> (CC BY 4.0) · Sehenswertes und IMO-Nummern: Wikidata (CC0) · Schiffsfotos: eigene Aufnahmen oder gemeinfreie Bilder (Wikimedia Commons, Openverse), Nachweis am Bild</p>
   <p><a href="/impressum/">Impressum</a> · <a href="/datenschutz/">Datenschutz</a></p>`}
 </footer>
-</body>
+${body.includes('data-print') ? '<script src="/assets/js/public-print.js"></script>\n' : ''}</body>
 </html>
 `;
 }
@@ -384,7 +387,7 @@ export async function buildPublic({ data, ships, outDir, cacheDir, today, offlin
           <a href="https://de.wikivoyage.org/w/index.php?search=${q}&go=Artikel" rel="noopener" target="_blank">Wikivoyage ↗</a>
           <a href="https://de.wikipedia.org/w/index.php?search=${q}&go=Artikel" rel="noopener" target="_blank">Wikipedia ↗</a>
           <a href="https://www.openstreetmap.org/#map=13/${p.lat}/${p.lng}" rel="noopener" target="_blank">Karte ↗</a></p>
-          <p class="no-print" style="margin-top:14px"><button class="print-btn" type="button" onclick="print()">🖨️ Landgang-Spickzettel drucken / als PDF</button></p></section>
+          <p class="no-print" style="margin-top:14px"><button class="print-btn" type="button" data-print>🖨️ Landgang-Spickzettel drucken / als PDF</button></p></section>
       </div>
       ${p.entries.length ? `<section class="card"><h2>Tipps</h2><div class="entries">${p.entries.map(entryHtml).join('')}</div></section>` : ''}
       ${p.sights?.length ? sightsHtml(p.sights) : ''}
