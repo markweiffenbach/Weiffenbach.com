@@ -1,0 +1,11 @@
+# Monatlich nach neuen Versionen der GitHub-Actions schauen (gebündelt in einem Vorschlag).
+# Die Homepage selbst hat keine npm-Pakete; Leaflet und topojson-client liegen in site/assets/vendor/.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      alle:
+        patterns: ['*']

@@ -120,7 +120,7 @@ export function buildEnglish(ctx) {
           <a href="https://en.wikivoyage.org/w/index.php?search=${q}&go=Go" rel="noopener" target="_blank">Wikivoyage ↗</a>
           <a href="https://en.wikipedia.org/w/index.php?search=${q}&go=Go" rel="noopener" target="_blank">Wikipedia ↗</a>
           <a href="https://www.openstreetmap.org/#map=13/${p.lat}/${p.lng}" rel="noopener" target="_blank">Map ↗</a></p>
-          <p class="no-print" style="margin-top:14px"><button class="print-btn" type="button" onclick="print()">🖨️ Print shore-day cheat sheet / PDF</button></p></section>
+          <p class="no-print" style="margin-top:14px"><button class="print-btn" type="button" data-print>🖨️ Print shore-day cheat sheet / PDF</button></p></section>
       </div>
       ${p.entries.length ? `<section class="card"><h2>Tips <small class="muted">(in German)</small></h2><div class="entries" lang="de">${p.entries.map((e) => `<article class="entry">${e.title ? `<h3>${esc(e.title)}</h3>` : ''}${e.text ? `<p>${esc(e.text)}</p>` : ''}${e.tips ? `<p class="tip"><b>Tipp</b> ${esc(e.tips)}</p>` : ''}</article>`).join('')}</div></section>` : ''}
       ${p.sights?.length ? `<section class="card"><h2>Sights nearby</h2><div class="sights">${p.sights.map((x) => `<a class="sight" href="${esc(x.w || x.o)}" rel="noopener" target="_blank">

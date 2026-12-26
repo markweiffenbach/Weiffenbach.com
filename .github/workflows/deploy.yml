@@ -69,3 +69,16 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v5
+
+  # GitHub schaltet geplante Workflows öffentlicher Repos nach 60 Tagen ohne Aktivität ab. Dieser Schritt aktiviert den
+  # Workflow bei jedem geplanten Lauf erneut, damit die Frist neu beginnt – ohne Commits und unabhängig vom Build.
+  keepalive:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Zeitplan aktiv halten
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method PUT "repos/${{ github.repository }}/actions/workflows/deploy.yml/enable"

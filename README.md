@@ -221,6 +221,16 @@ einfügen. Das Menü bietet
 | `site/assets/js/ships.js` | Schiffsübersicht |
 | `.github/workflows/deploy.yml` | Build und Veröffentlichung |
 
+## Tests und Wartung
+
+- `node --test tests/*.test.mjs` baut die Homepage mit erfundenen Reisen und prüft u. a., dass weder private Angaben noch geplante
+  Reisen öffentlich werden. Läuft bei jedem Pull Request (`.github/workflows/ci.yml`).
+- **Content-Security-Policy:** Seiten laden nur eigene Dateien und keine Inline-Skripte. Sie steht in `scripts/public.mjs` und
+  gleichlautend in `site/index.html`.
+- **Zeitplan:** GitHub schaltet geplante Läufe nach 60 Tagen ohne Aktivität im Repository ab. Der Job `keepalive` in `deploy.yml`
+  aktiviert den Zeitplan bei jedem geplanten Lauf erneut.
+- **Dependabot** schlägt monatlich neue Versionen der GitHub-Actions vor.
+
 ## Lokal testen
 
 ```bash
