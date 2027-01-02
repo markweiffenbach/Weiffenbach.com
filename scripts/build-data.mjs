@@ -68,7 +68,7 @@ function table(rows, required, tab, optional = []) {
   const idx = {};
   for (const name of required) {
     const i = head.indexOf(name);
-    if (i < 0) throw new Error(`Spalte „${name}“ fehlt im Tab „${tab}“ (gefunden: ${head.join(', ')})`);
+    if (i < 0) throw new Error(`Spalte „${name}“ fehlt im Tab „${tab}“ – bitte die Überschriften in Zeile 1 prüfen.`);
     idx[name] = i;
   }
   for (const name of optional) if (head.includes(name)) idx[name] = head.indexOf(name);
@@ -154,8 +154,7 @@ async function fetchCSV(gid, tab) {
   if (!res.ok) throw new Error(`Tab „${tab}“ (${kind}): Abruf fehlgeschlagen (HTTP ${res.status}). Ist der Tab im Web veröffentlicht?`);
   const text = await res.text();
   if (text.trimStart().startsWith('<')) {
-    const title = (text.match(/<title>([^<]*)<\/title>/i) || [])[1] || '?';
-    throw new Error(`Tab „${tab}“ (${kind}) lieferte eine Webseite statt CSV (Seitentitel: „${title.trim()}“). `
+    throw new Error(`Tab „${tab}“ (${kind}) lieferte eine Webseite statt CSV. `
       + `Bitte im Sheet unter „Datei → Freigeben → Im Web veröffentlichen“ prüfen, dass „${tab}“ ausgewählt und veröffentlicht ist.`);
   }
   return parseCSV(text);
@@ -346,7 +345,7 @@ async function build() {
     const art = /^pass/i.test(s.art) ? 'Passage' : /^land/i.test(s.art) ? 'Landaufenthalt' : /^hafen/i.test(s.art) ? 'Hafen'
       : (c ? 'Hafen' : 'Landaufenthalt');
     const meta = countryTable[s.country];
-    if (!meta) warn(`Stopps, Zeile ${s._row}: Land „${s.country || '(leer)'}“ unbekannt – wird als „Sonstige“ gezählt.`);
+    if (!meta) warn(`Stopps, Zeile ${s._row}: Land ${s.country ? 'unbekannt (Schreibweise prüfen)' : 'fehlt'} – wird als „Sonstige“ gezählt.`);
     else countries[s.country] = { a2: meta.a2, n: meta.n, k: meta.k };
     let k = meta ? meta.k : 'Sonstige';
     if (meta?.a2 === 'RU' && s.lng > 60) k = 'Asien';
@@ -365,7 +364,9 @@ async function build() {
       rating: Math.max(0, Math.min(5, int(r.Bewertung) || 0)), verdict: r.Fazit || '', imo: String(r.IMO || '').replace(/\D/g, '') };
   }
   for (const name of new Set(cruises.map((c) => c.ship))) {
-    if (src.ships.length && !ships[name]) warn(`Schiffe: „${name}“ fehlt im Tab „Schiffe“ – bitte Zeile ergänzen.`);
+    if (!src.ships.length || ships[name]) continue;
+    const row = src.cruises.find((r) => (r.Schiff || 'Unbekannt') === name)?._row;
+    warn(`Kreuzfahrten, Zeile ${row}: Schiff fehlt im Tab „Schiffe“ – bitte dort ergänzen oder die Schreibweise prüfen.`);
   }
 
   // Ausgefallene Häfen: zählen nicht als besucht, werden aber der geplanten Reise zugeordnet
@@ -387,14 +388,14 @@ async function build() {
     }
     const meta = countryTable[country];
     if (meta) countries[country] = { a2: meta.a2, n: meta.n, k: meta.k };
-    else warn(`Ausgefallen, Zeile ${r._row}: Land „${country || '(leer)'}“ unbekannt.`);
+    else warn(`Ausgefallen, Zeile ${r._row}: Land ${country ? 'unbekannt (Schreibweise prüfen)' : 'fehlt'}.`);
     // Ersatzhafen: aus der Spalte „Ersatz“, sonst ein anderer Hafen derselben Reise am selben Tag
     let subst = '';
     if (r.Ersatz) {
       const hit = stops.find((s) => s.cruise === c.id && s.port === r.Ersatz)
         || stops.find((s) => s.cruise === c.id && s.port.toLowerCase().startsWith(r.Ersatz.toLowerCase()));
       if (hit) subst = hit.port;
-      else warn(`Ausgefallen, Zeile ${r._row}: Ersatzhafen „${r.Ersatz}“ steht nicht in „Stopps“ dieser Reise.`);
+      else warn(`Ausgefallen, Zeile ${r._row}: Ersatzhafen steht nicht in „Stopps“ dieser Reise.`);
     } else {
       subst = stops.find((s) => s.cruise === c.id && s.d === d && s.type === 'Hafen' && s.port !== r.Hafen)?.port || '';
     }
@@ -437,7 +438,6 @@ async function build() {
   diary.sort((a, b) => a.d.localeCompare(b.d));
 
   // Liegezeiten und Tender am jeweiligen Hafentag
-  let timed = 0;
   for (const r of src.times) {
     if (!r.Datum && !r.Hafen) continue;
     const d = parseDate(r.Datum);
@@ -447,7 +447,6 @@ async function build() {
     if (arr) s.arr = arr;
     if (dep) s.dep = dep;
     if (yes(r.Tender)) s.tender = true;
-    timed++;
   }
 
   // Anreise & Unterkünfte (Flug, Zug, Hotel …) und Buchungen an Bord (Restaurants, Shows …)
@@ -477,17 +476,13 @@ async function build() {
 
   // Wetter und Zeitzone der vergangenen Hafentage
   const wx = await addWeather(stops, cache);
-  console.log(`ℹ Wetter: ${wx.fetched} Tage neu abgefragt${wx.failed ? `, ${wx.failed} nicht verfügbar` : ''}.`);
-  if (!FROM_JSON) {
-    const fc = await addForecast(stops, new Date().toISOString().slice(0, 10));
-    if (fc.fetched || fc.failed) console.log(`ℹ Vorhersage: ${fc.fetched} Tage der nächsten 16 Tage${fc.failed ? `, ${fc.failed} nicht verfügbar` : ''}.`);
-  }
+  console.log(`ℹ Wetter aktualisiert${wx.failed ? ', teilweise nicht verfügbar' : ''}.`);
+  if (!FROM_JSON) await addForecast(stops, new Date().toISOString().slice(0, 10));
 
   // Länder-Kurzinfos (Währung, Sprache, Steckdose)
   const info = JSON.parse(await readFile(path.join(here, 'countryinfo.json'), 'utf8'));
   for (const c of Object.values(countries)) if (info[c.a2]) Object.assign(c, info[c.a2]);
 
-  console.log(`ℹ ${timed} Hafenzeiten, ${travel.length} Anreise-Einträge, ${onboard.length} Buchungen an Bord, ${cruises.filter((c) => c.album).length} Fotoalben, ${cruises.filter((c) => c.plans).length} Reisepläne.`);
   return { generated: new Date().toISOString(), cruises, stops, missed, diary, travel, onboard, countries, ships, warnings: warnings.length };
 }
 
@@ -518,7 +513,7 @@ const TODAY = new Date().toISOString().slice(0, 10);
 // IMO-Nummern (Sheet-Spalte „IMO“, sonst Wikidata) für Links zur aktuellen Position
 {
   const imo = await addImo(data.ships, CACHE_DIR, { offline: !!FROM_JSON });
-  console.log(`ℹ IMO-Nummern: ${Object.keys(data.ships).length - imo.missing} von ${Object.keys(data.ships).length} Schiffen (${imo.fetched} neu abgefragt).`);
+  console.log(`ℹ IMO-Nummern: ${imo.fetched} neu abgefragt, ${imo.missing} ohne Treffer.`);
 }
 // Schiffsdaten mit Bild-Vorgabe sichern, bevor addShipImages sie umschreibt
 const shipsRaw = structuredClone(data.ships);
@@ -582,8 +577,8 @@ await writeFile(path.join(OUT, 'data', 'data.enc.json'), JSON.stringify(await en
   // Schiffsbilder zusätzlich mit dem Freunde-Schlüssel ablegen (aus dem Cache, nichts wird neu geladen)
   await addShipImages(friends.ships, cache, { key: fkey, keyId: fKeyId, outDir: OUT, encryptBytes, offline: true, own: ownShips });
   await writeFile(path.join(OUT, 'data', 'friends.enc.json'), JSON.stringify(await encrypt(friends, fkey)));
-  console.log(`ℹ Freunde: ${friends.cruises.length} Reisen, ${friends.diary.length} Tagebucheinträge, kein Tagebuch, keine Fotos${friendsPw === password ? ' – noch dasselbe Passwort wie privat (Secret FRIENDS_PASSWORD fehlt)' : ''}.`);
+  console.log(`ℹ Bereich „Freunde“ verschlüsselt geschrieben${friendsPw === password ? ' – noch dasselbe Passwort wie privat (Secret FRIENDS_PASSWORD fehlt)' : ''}.`);
 }
 if (PLAIN) await writeFile(path.join(OUT, 'data', 'data.json'), JSON.stringify(data, null, 1));
 
-console.log(`✓ ${data.cruises.length} Reisen, ${data.stops.length} Stopps, ${data.missed.length} ausgefallene Häfen, ${data.diary.length} Tagebucheinträge, ${data.photos.length} Fotos verschlüsselt geschrieben (${warnings.length} Hinweise).`);
+console.log(`✓ Daten verschlüsselt geschrieben (${warnings.length} Hinweise).`);

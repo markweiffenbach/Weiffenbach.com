@@ -12,7 +12,9 @@ import path from 'node:path';
 const SIZES = { t: 480, l: 1600 }; // Vorschau und Großansicht (längste Seite in Pixeln)
 const IMAGE_TYPES = /^image\/(jpeg|png|webp|heic|heif)$/;
 
-async function driveToken(sa) {
+async function driveToken(saJson) {
+  let sa;
+  try { sa = JSON.parse(saJson); } catch { throw new Error('GDRIVE_SERVICE_ACCOUNT ist kein gültiges JSON'); }
   const now = Math.floor(Date.now() / 1000);
   const b64url = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
   const aud = sa.token_uri || 'https://oauth2.googleapis.com/token';
@@ -147,7 +149,7 @@ export async function publicFolderPhotos(folder, warn) {
   const saJson = process.env.GDRIVE_SERVICE_ACCOUNT, folderId = process.env.PHOTO_FOLDER_ID;
   if (!saJson || !folderId) return [];
   try {
-    const token = await driveToken(JSON.parse(saJson));
+    const token = await driveToken(saJson);
     const files = await listImages(token, folderId.trim(), { only: folder });
     return files.map((f) => ({
       name: f.name, id: f.id, rev: f.md5Checksum || f.modifiedTime,
@@ -178,7 +180,7 @@ export async function collectPhotos({ key, keyId, cruises, stops, outDir, cacheD
   }
   let token, files;
   try {
-    token = await driveToken(JSON.parse(saJson));
+    token = await driveToken(saJson);
     files = await listImages(token, folderId.trim());
   } catch (e) {
     warn(`Fotos übersprungen: ${e.message}`);

@@ -239,4 +239,4 @@ cp -r site/* _site/ && cd _site && python3 -m http.server 8000
 # → http://localhost:8000
 ```
 
-Das Build-Skript schreibt nur Zeilennummern in die Logs, keine Reisedaten (die Logs öffentlicher Repos sind einsehbar).
+Das Build-Skript schreibt nur allgemeine Meldungen und Zeilennummern in die Logs, keine Reisedaten (die Logs öffentlicher Repos sind einsehbar).
