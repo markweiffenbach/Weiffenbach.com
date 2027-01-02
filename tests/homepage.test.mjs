@@ -1,7 +1,7 @@
 // Prüft die Homepage mit frei erfundenen Reisen (kein Netz, keine Secrets): node --test tests/*.test.mjs
 import test, { before, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -26,6 +26,7 @@ const seed = {
     { datum: '2098-05-01', hafen: 'Zukunftshafen', land: 'Jamaika', typ: 'Hafen', lat: 18.5, lng: -77.9 },
   ],
   ships: [{ Schiff: 'Teststern', Indienststellung: '2010', BRZ: '1000', 'Länge (m)': '100', Passagiere: '100' }],
+  missed: [{ datum: '2020-01-11', hafen: 'Ausfallhafen', land: 'Fantasieland', grund: 'Testgrund', lat: 43.3, lng: 5.4, ersatz: 'Falschhafen' }],
   diary: [
     { datum: '2020-01-10', hafen: 'Alt <b>Hafen</b>', titel: 'Tagebuch-Geheim', text: 'Tagebuch-Geheim' },
     { datum: '2020-01-12', hafen: 'Zweithafen', titel: 'Öffentlicher Tipp', text: 'Freigegeben', tipps: 'Freigegebener Tipp', oeffentlich: 'ja' },
@@ -34,15 +35,17 @@ const seed = {
   onboard: [{ datum: '2020-01-11', art: 'Show', name: 'Show-Geheim' }],
 };
 
-let dir, out, pages;
+let dir, out, pages, log;
 before(async () => {
   dir = await mkdtemp(path.join(os.tmpdir(), 'homepage-'));
   out = path.join(dir, 'site');
   await writeFile(path.join(dir, 'seed.json'), JSON.stringify(seed));
   const env = { ...process.env, SITE_PASSWORD: PRIVATE_PW, FRIENDS_PASSWORD: FRIENDS_PW };
   for (const k of ['SHEET_PUBLISH_URL', 'GDRIVE_SERVICE_ACCOUNT', 'PHOTO_FOLDER_ID']) delete env[k];
-  execFileSync(process.execPath, ['--import', pathToFileURL(path.join(ROOT, 'tests/no-net.mjs')).href, path.join(ROOT, 'scripts/build-data.mjs'),
-    '--out', out, '--from-json', path.join(dir, 'seed.json'), '--photo-cache', path.join(dir, 'cache')], { cwd: ROOT, env, stdio: 'pipe' });
+  const run = spawnSync(process.execPath, ['--import', pathToFileURL(path.join(ROOT, 'tests/no-net.mjs')).href, path.join(ROOT, 'scripts/build-data.mjs'),
+    '--out', out, '--from-json', path.join(dir, 'seed.json'), '--photo-cache', path.join(dir, 'cache')], { cwd: ROOT, env, encoding: 'utf8' });
+  log = run.stdout + run.stderr;
+  assert.equal(run.status, 0, log);
   const names = (await readdir(out, { recursive: true, withFileTypes: true })).filter((f) => f.isFile()).map((f) => path.join(f.parentPath, f.name));
   pages = await Promise.all(names.filter((n) => /\.(html|json|xml|js|txt)$/.test(n)).map(async (n) => [path.relative(out, n), await readFile(n, 'utf8')]));
 });
@@ -59,6 +62,15 @@ test('öffentliche Dateien enthalten nichts Privates und keine geplanten Reisen'
     for (const s of [...SECRETS, 'Zukunftshafen', 'Zukunftsschiff', 'Zukunftsroute']) assert.ok(!text.includes(s), `„${s}“ steht in ${name}`);
   }
   assert.ok(pages.some(([, t]) => t.includes('Freigegebener Tipp')), 'freigegebene Tipps erscheinen');
+});
+
+test('Build-Ausgabe nennt Zeilen statt Inhalte', () => {
+  const names = [...seed.cruises.flatMap((c) => [c.schiff, c.route]), ...seed.stops.map((s) => s.hafen), 'Ausfallhafen', 'Fantasieland', 'Falschhafen'];
+  for (const s of [...SECRETS, ...names, PRIVATE_PW, FRIENDS_PW]) assert.ok(!log.includes(s), `„${s}“ steht in der Ausgabe`);
+  assert.ok(!/\d+ (Reisen|Stopps|Tage|Anreise)/.test(log), 'nur allgemeine Meldungen');
+  assert.match(log, /Kreuzfahrten, Zeile 3: Schiff fehlt/);
+  assert.match(log, /Ausgefallen, Zeile 2: Land unbekannt/);
+  assert.match(log, /Ausgefallen, Zeile 2: Ersatzhafen/);
 });
 
 test('Angaben aus dem Sheet werden auf den Seiten maskiert', () => {
